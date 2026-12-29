@@ -1,0 +1,110 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "Leaderboard Entry",
+      "description": "Public, non-PII global leaderboard score submission for a completed run.",
+      "type": "object",
+      "properties": {
+        "playerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID of the player submitting the score."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9 _\\-!\\.]+$",
+          "description": "Public arcade display name (no email or PII)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["endless", "time_attack", "impossible", "daily", "level"],
+          "description": "Game mode identifier."
+        },
+        "score": {
+          "type": "number",
+          "description": "Final integer run score (0 to 5,000,000)."
+        },
+        "distance": {
+          "type": "number",
+          "description": "Distance traveled in meters (0 to 250,000)."
+        },
+        "coins": {
+          "type": "number",
+          "description": "Coins collected during the run (0 to 25,000)."
+        },
+        "skinId": {
+          "type": "string",
+          "enum": ["blaze", "aqua", "citrus", "bubblegum", "frost", "magma", "gold", "prism"],
+          "description": "Character skin ID used during the run."
+        },
+        "dailyKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "UTC date key YYYY-MM-DD when mode is daily."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the submission."
+        }
+      },
+      "required": ["playerId", "displayName", "mode", "score", "distance", "coins", "skinId", "createdAt"]
+    },
+    "PlayerProfile": {
+      "title": "Player Profile",
+      "description": "Private authenticated player record storing personal best summary and preferred nickname.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "nickname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9 _\\-!\\.]+$",
+          "description": "Player chosen arcade nickname."
+        },
+        "bestEndless": {
+          "type": "number",
+          "description": "Personal best score in Endless mode."
+        },
+        "bestImpossible": {
+          "type": "number",
+          "description": "Personal best score in Impossible mode."
+        },
+        "bestTimeAttack": {
+          "type": "number",
+          "description": "Personal best score in Time Attack mode."
+        },
+        "bestDaily": {
+          "type": "number",
+          "description": "Personal best score in Daily Challenge mode."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest sync."
+        }
+      },
+      "required": ["ownerId", "nickname", "bestEndless", "bestImpossible", "bestTimeAttack", "bestDaily", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/leaderboards/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Immutable global leaderboard score entries across game modes."
+    },
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Private user-owned cloud summary for personal bests and arcade nickname."
+    }
+  }
+}

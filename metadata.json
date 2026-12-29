@@ -1,0 +1,6 @@
+{
+  "name": "DON'T STOP! – IMPOSSIBLE CHALLENGE",
+  "description": "Fast-paced 3D arcade obstacle runner with 5 game modes, spinning hammers, lasers, rolling boulders, unlockable skins, daily missions, achievements, and a global leaderboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

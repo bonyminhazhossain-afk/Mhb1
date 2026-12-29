@@ -1,0 +1,129 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidMode(mode) {
+      return mode in ['endless', 'time_attack', 'impossible', 'daily', 'level'];
+    }
+
+    function isValidSkin(skinId) {
+      return skinId in ['blaze', 'aqua', 'citrus', 'bubblegum', 'frost', 'magma', 'gold', 'prism'];
+    }
+
+    function isValidDisplayName(name) {
+      return name is string
+        && name.size() >= 1
+        && name.size() <= 24
+        && name.matches('^[a-zA-Z0-9 _\\-!\\.]+$');
+    }
+
+    function isValidDailyKey(data) {
+      return !('dailyKey' in data)
+        || (data.dailyKey is string
+          && data.dailyKey.size() == 10
+          && data.dailyKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll(['playerId', 'displayName', 'mode', 'score', 'distance', 'coins', 'skinId', 'createdAt'])
+        && data.keys().hasOnly(['playerId', 'displayName', 'mode', 'score', 'distance', 'coins', 'skinId', 'dailyKey', 'createdAt'])
+        && isValidId(data.playerId)
+        && data.playerId == request.auth.uid
+        && isValidDisplayName(data.displayName)
+        && isValidMode(data.mode)
+        && data.score is int && data.score >= 0 && data.score <= 5000000
+        && data.distance is int && data.distance >= 0 && data.distance <= 250000
+        && data.coins is int && data.coins >= 0 && data.coins <= 25000
+        && isValidSkin(data.skinId)
+        && isValidDailyKey(data)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.keys().hasAll(['ownerId', 'nickname', 'bestEndless', 'bestImpossible', 'bestTimeAttack', 'bestDaily', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'nickname', 'bestEndless', 'bestImpossible', 'bestTimeAttack', 'bestDaily', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidDisplayName(data.nickname)
+        && data.bestEndless is int && data.bestEndless >= 0 && data.bestEndless <= 5000000
+        && data.bestImpossible is int && data.bestImpossible >= 0 && data.bestImpossible <= 5000000
+        && data.bestTimeAttack is int && data.bestTimeAttack >= 0 && data.bestTimeAttack <= 5000000
+        && data.bestDaily is int && data.bestDaily >= 0 && data.bestDaily <= 5000000
+        && data.updatedAt is timestamp;
+    }
+
+    match /leaderboards/{entryId} {
+      allow get: if isValidId(entryId)
+        && isValidMode(resource.data.mode)
+        && resource.data.score >= 0;
+
+      allow list: if isValidMode(resource.data.mode)
+        && resource.data.score >= 0
+        && resource.data.score <= 5000000
+        && request.query.limit != null
+        && request.query.limit <= 50;
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidId(entryId)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().createdAt == request.time
+        && (incoming().mode != 'daily' || ('dailyKey' in incoming()));
+
+      allow update, delete: if false;
+    }
+
+    match /players/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId;
+
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPlayerProfile(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPlayerProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'bestEndless', 'bestImpossible', 'bestTimeAttack', 'bestDaily', 'updatedAt']);
+
+      allow delete: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId;
+    }
+  }
+}
