@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { GameHud } from './components/GameHud';
 import { GameModals } from './components/Modals';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { gameAudio } from './game/audio';
 import {
   ACHIEVEMENTS,
@@ -467,6 +469,7 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2">
+              <PWAInstallButton compact />
               <button
                 onClick={() => handleUpdateSettings({ muted: !progress.settings.muted })}
                 aria-label="Toggle sound"
@@ -766,6 +769,9 @@ export default function App() {
         onResetProgress={handleResetProgress}
         onToast={showToast}
       />
+
+      {/* Offline Status Banner */}
+      <OfflineIndicator />
 
       {/* Toast Feedback */}
       {toast && (

@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { PWAInstallButton } from './PWAInstallButton';
 import {
   ACHIEVEMENTS,
   CHARACTER_SKINS,
@@ -809,6 +810,15 @@ function SettingsModal({
               ))}
             </div>
           </div>
+        </div>
+
+        {/* Install App / Android APK Guide */}
+        <div className="bg-slate-900/80 border border-white/10 rounded-xl p-4 space-y-2.5">
+          <div className="text-xs font-bold text-slate-200">Play Fullscreen as a Mobile App</div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            Install directly onto your Android or iPhone home screen with offline play, or package the published link as a signed APK via PWABuilder.
+          </p>
+          <PWAInstallButton />
         </div>
 
         {/* Reset Local Progress */}
