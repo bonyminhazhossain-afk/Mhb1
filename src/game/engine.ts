@@ -168,6 +168,13 @@ export class RunnerGameEngine {
   private lastTime = 0;
   private hudEmitTimer = 0;
   private clockTime = 0;
+  private staticDisposables: { dispose: () => void }[] = [];
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
+  private targetPixelRatio = 1;
+  private activePixelRatio = 1;
+  private frameSampleSum = 0;
+  private frameSampleCount = 0;
+  private speedLinesDirty = true;
 
   // Game state
   private screen: ScreenState = 'menu';
@@ -287,8 +294,9 @@ export class RunnerGameEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
-    const pr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, quality === 'high' ? 2 : 1.25);
-    this.renderer.setPixelRatio(pr);
+    this.targetPixelRatio = this.getMaxPixelRatio(quality);
+    this.activePixelRatio = this.targetPixelRatio;
+    this.renderer.setPixelRatio(this.activePixelRatio);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl && quality === 'high';
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
@@ -321,12 +329,17 @@ export class RunnerGameEngine {
         uSunDir: { value: new THREE.Vector3(0.32, 0.36, -0.88).normalize() },
       },
     });
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(210, 28, 16), this.skyMat);
+    const skyGeo = new THREE.SphereGeometry(210, 24, 14);
+    this.staticDisposables.push(skyGeo);
+    const skyDome = new THREE.Mesh(skyGeo, this.skyMat);
     this.scene.add(skyDome);
 
     // Studio Environment reflections
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = this.pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    const roomEnv = new RoomEnvironment();
+    this.envRenderTarget = this.pmremGenerator.fromScene(roomEnv, 0.04);
+    this.scene.environment = this.envRenderTarget.texture;
+    roomEnv.dispose();
 
     // Camera
     const aspect = (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight);
@@ -462,7 +475,10 @@ export class RunnerGameEngine {
     const archTopGeo = new THREE.BoxGeometry(trackW + 2.8, 0.55, 0.7);
     const archStripGeo = new THREE.BoxGeometry(trackW + 1.8, 0.18, 0.76);
     const postGeo = new THREE.CylinderGeometry(0.11, 0.14, 1.15, 8);
-    const beaconGeo = new THREE.SphereGeometry(0.17, 10, 8);
+    const beaconGeo = new THREE.SphereGeometry(0.17, 8, 6);
+    this.staticDisposables.push(
+      deckGeo, railGeo, railCapGeo, underGeo, archLegGeo, archTopGeo, archStripGeo, postGeo, beaconGeo
+    );
 
     for (let i = 0; i < this.trackSegmentCount; i++) {
       const seg = new THREE.Group();
@@ -589,6 +605,13 @@ export class RunnerGameEngine {
     }
   }
 
+  private getMaxPixelRatio(quality: 'high' | 'low'): number {
+    if (this.isSoftwareGl) return 1;
+    const isCoarse = window.matchMedia?.('(pointer: coarse)').matches;
+    const cap = quality === 'high' ? (isCoarse ? 1.5 : 1.75) : 1.15;
+    return Math.min(window.devicePixelRatio || 1, cap);
+  }
+
   private buildScenery(): void {
     const cloudMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.95, metalness: 0.0 });
     const islandMat = new THREE.MeshStandardMaterial({ color: '#34D399', roughness: 0.78, metalness: 0.05 });
@@ -608,6 +631,22 @@ export class RunnerGameEngine {
       metalness: 0.45,
     });
 
+    const rockGeo = new THREE.ConeGeometry(3.2, 5.4, 7);
+    const capGeo = new THREE.CylinderGeometry(3.4, 3.0, 1.0, 7);
+    const spireGeo = new THREE.OctahedronGeometry(1.15, 0);
+    const c1Geo = new THREE.SphereGeometry(2.2, 9, 7);
+    const c2Geo = new THREE.SphereGeometry(1.65, 9, 7);
+    const c3Geo = new THREE.SphereGeometry(1.55, 9, 7);
+    const ringGeo = new THREE.TorusGeometry(2.3, 0.3, 7, 20);
+    const coreGeo = new THREE.OctahedronGeometry(0.95, 0);
+    const pillarGeo = new THREE.BoxGeometry(2.5, 15, 2.5);
+    const bandGeo = new THREE.BoxGeometry(2.75, 0.85, 2.75);
+
+    this.staticDisposables.push(
+      cloudMat, islandMat, rockMat, crystalMat, archMat,
+      rockGeo, capGeo, spireGeo, c1Geo, c2Geo, c3Geo, ringGeo, coreGeo, pillarGeo, bandGeo
+    );
+
     for (let i = 0; i < 28; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const g = new THREE.Group();
@@ -617,29 +656,29 @@ export class RunnerGameEngine {
       const z = 14 - i * 8.0;
 
       if (i % 4 === 0) {
-        const rock = new THREE.Mesh(new THREE.ConeGeometry(3.2, 5.4, 7), rockMat);
+        const rock = new THREE.Mesh(rockGeo, rockMat);
         rock.rotation.x = Math.PI;
         rock.position.y = -2.7;
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.0, 1.0, 7), islandMat);
-        const spire = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), crystalMat);
+        const cap = new THREE.Mesh(capGeo, islandMat);
+        const spire = new THREE.Mesh(spireGeo, crystalMat);
         spire.position.set(0, 2.3, 0);
         g.add(rock, cap, spire);
       } else if (i % 4 === 1) {
-        const c1 = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 8), cloudMat);
-        const c2 = new THREE.Mesh(new THREE.SphereGeometry(1.65, 10, 8), cloudMat);
+        const c1 = new THREE.Mesh(c1Geo, cloudMat);
+        const c2 = new THREE.Mesh(c2Geo, cloudMat);
         c2.position.set(1.85, -0.3, 0.3);
-        const c3 = new THREE.Mesh(new THREE.SphereGeometry(1.55, 10, 8), cloudMat);
+        const c3 = new THREE.Mesh(c3Geo, cloudMat);
         c3.position.set(-1.75, -0.4, -0.2);
         g.add(c1, c2, c3);
         g.position.y = y + 6;
       } else if (i % 4 === 2) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.3, 8, 24), archMat);
-        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), crystalMat);
+        const ring = new THREE.Mesh(ringGeo, archMat);
+        const core = new THREE.Mesh(coreGeo, crystalMat);
         g.add(ring, core);
       } else {
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(2.5, 15, 2.5), rockMat);
+        const pillar = new THREE.Mesh(pillarGeo, rockMat);
         pillar.position.y = -4.5;
-        const band = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.85, 2.75), archMat);
+        const band = new THREE.Mesh(bandGeo, archMat);
         band.position.y = 2.0;
         g.add(pillar, band);
       }
@@ -659,15 +698,19 @@ export class RunnerGameEngine {
   public setSkin(skinId: SkinId): void {
     if (this.currentSkinId === skinId) return;
     this.currentSkinId = skinId;
-    const oldPos = this.characterRig.root.position.clone();
-    const oldRot = this.characterRig.root.rotation.clone();
+    const ox = this.characterRig.root.position.x;
+    const oy = this.characterRig.root.position.y;
+    const oz = this.characterRig.root.position.z;
+    const rx = this.characterRig.root.rotation.x;
+    const ry = this.characterRig.root.rotation.y;
+    const rz = this.characterRig.root.rotation.z;
     this.scene.remove(this.characterRig.root);
     this.characterRig.dispose();
     this.characterRig = buildCharacterRig(getSkinById(skinId));
-    this.characterRig.root.position.copy(oldPos);
-    this.characterRig.root.rotation.copy(oldRot);
+    this.characterRig.root.position.set(ox, oy, oz);
+    this.characterRig.root.rotation.set(rx, ry, rz);
     this.scene.add(this.characterRig.root);
-    this.spawnShockwave(oldPos.x, 0.14, oldPos.z, 0xfacc15, 2.8);
+    this.spawnShockwave(ox, 0.14, oz, 0xfacc15, 2.8);
   }
 
   public setShowcaseMode(enabled: boolean): void {
@@ -676,16 +719,20 @@ export class RunnerGameEngine {
 
   public setQuality(quality: 'high' | 'low'): void {
     this.quality = quality;
-    const pr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, quality === 'high' ? 2 : 1.25);
-    this.renderer.setPixelRatio(pr);
+    this.targetPixelRatio = this.getMaxPixelRatio(quality);
+    this.activePixelRatio = this.targetPixelRatio;
+    this.renderer.setPixelRatio(this.activePixelRatio);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl && quality === 'high';
   }
 
   public applyBiome(biome: BiomeId, instant = false): void {
+    const nextTex = this.trackTextures[biome];
+    if (this.sharedDeckMat.map !== nextTex) {
+      this.sharedDeckMat.map = nextTex;
+      this.sharedDeckMat.needsUpdate = true;
+    }
     this.currentBiome = biome;
     const palette = BIOME_PALETTES[biome];
-    this.sharedDeckMat.map = this.trackTextures[biome];
-    this.sharedDeckMat.needsUpdate = true;
     this.sharedRailMat.color.setHex(palette.rail);
     this.sharedRailMat.emissive.setHex(palette.railEmissive);
     this.sharedArchGlowMat.color.setHex(palette.accentProp2);
@@ -1238,25 +1285,53 @@ export class RunnerGameEngine {
     this.renderer.render(this.scene, this.camera);
 
     this.hudEmitTimer += dt;
-    if (this.screen === 'playing' && this.hudEmitTimer >= 0.09) {
+    if (this.screen === 'playing' && this.hudEmitTimer >= 0.1) {
       this.hudEmitTimer = 0;
       this.emitHud();
+    }
+
+    // Adaptive pixel-ratio scaling on real hardware GPUs if frame times spike
+    if (!this.isSoftwareGl && this.screen === 'playing') {
+      this.frameSampleSum += dt;
+      this.frameSampleCount += 1;
+      if (this.frameSampleCount >= 45) {
+        const avgDt = this.frameSampleSum / this.frameSampleCount;
+        this.frameSampleSum = 0;
+        this.frameSampleCount = 0;
+        if (avgDt > 0.026 && this.activePixelRatio > 0.85) {
+          this.activePixelRatio = Math.max(0.85, Number((this.activePixelRatio - 0.15).toFixed(2)));
+          this.renderer.setPixelRatio(this.activePixelRatio);
+        } else if (avgDt < 0.0175 && this.activePixelRatio < this.targetPixelRatio) {
+          this.activePixelRatio = Math.min(
+            this.targetPixelRatio,
+            Number((this.activePixelRatio + 0.1).toFixed(2))
+          );
+          this.renderer.setPixelRatio(this.activePixelRatio);
+        }
+      }
     }
 
     this.scheduleNextTick();
   }
 
   private updateSpeedLines(dt: number): void {
-    const boostMult = this.boostTimer > 0 ? 2.45 : 1.0;
-    const speedFactor = (this.speed / 22) * boostMult;
     const isMoving = this.screen === 'playing' || (this.screen === 'menu' && !this.showcaseMode);
+    const isBoosting = this.boostTimer > 0;
     this.speedLineMat.opacity = THREE.MathUtils.damp(
       this.speedLineMat.opacity,
-      this.boostTimer > 0 ? 0.68 : isMoving ? 0.24 : 0.04,
+      isBoosting ? 0.68 : isMoving ? 0.24 : 0.04,
       8,
       dt
     );
-    this.speedLineMat.color.setHex(this.boostTimer > 0 ? 0x67e8f9 : 0xffffff);
+    this.speedLineMat.color.setHex(isBoosting ? 0x67e8f9 : 0xffffff);
+
+    if (!isMoving && !this.speedLinesDirty) return;
+    this.speedLinesDirty = isMoving;
+
+    const boostMult = isBoosting ? 2.45 : 1.0;
+    const speedFactor = (this.speed / 22) * boostMult;
+    const sx = isBoosting ? 1.6 : 1;
+    const sl = isBoosting ? 2.2 : 1;
 
     for (let i = 0; i < this.speedLineData.length; i++) {
       const s = this.speedLineData[i];
@@ -1265,11 +1340,7 @@ export class RunnerGameEngine {
         if (s.z > 16) s.z = -85 - Math.random() * 20;
       }
       _dummy.position.set(s.x, s.y, s.z);
-      _dummy.scale.set(
-        this.boostTimer > 0 ? 1.6 : 1,
-        this.boostTimer > 0 ? 1.6 : 1,
-        s.len * (this.boostTimer > 0 ? 2.2 : 1)
-      );
+      _dummy.scale.set(sx, sx, s.len * sl);
       _dummy.updateMatrix();
       this.speedLines.setMatrixAt(i, _dummy.matrix);
     }
@@ -2165,7 +2236,9 @@ export class RunnerGameEngine {
     this.particleMatCache.forEach((m) => m.dispose());
     this.shockwaveGeo.dispose();
     this.shockwaves.forEach((s) => s.mat.dispose());
+    this.speedLines.geometry.dispose();
     this.speedLineMat.dispose();
+    this.playerShadow.geometry.dispose();
     this.skyMat.dispose();
     Object.values(this.trackTextures).forEach((t) => t.dispose());
     this.hazardTex.dispose();
@@ -2179,6 +2252,8 @@ export class RunnerGameEngine {
     this.sharedDeckMat.dispose();
     this.sharedRailMat.dispose();
     this.sharedArchGlowMat.dispose();
+    this.staticDisposables.forEach((d) => d.dispose());
+    this.envRenderTarget?.dispose();
     this.pmremGenerator.dispose();
     this.renderer.dispose();
   }

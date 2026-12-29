@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { GameHud } from './components/GameHud';
 import { GameModals } from './components/Modals';
+import { HomeAdScript } from './components/HomeAdScript';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { gameAudio } from './game/audio';
@@ -455,6 +456,7 @@ export default function App() {
       {/* MAIN MENU */}
       {screen === 'menu' && (
         <div className="fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-6 pointer-events-none">
+          <HomeAdScript />
           {/* Top Bar */}
           <div className="flex items-center justify-between gap-3 pointer-events-auto">
             <div className="flex items-center gap-3 bg-slate-950/70 border border-white/15 rounded-xl px-3.5 py-2">

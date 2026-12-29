@@ -69,6 +69,43 @@ export interface SharedAssets {
   spikeMat: THREE.MeshStandardMaterial;
   gapWarnMat: THREE.MeshStandardMaterial;
   contactShadowMat: THREE.MeshBasicMaterial;
+  geos: {
+    hurdleBeam: THREE.BoxGeometry;
+    hurdlePost: THREE.CylinderGeometry;
+    hurdleCap: THREE.SphereGeometry;
+    laserPylon: THREE.BoxGeometry;
+    laserTopBar: THREE.BoxGeometry;
+    laserBeam1: THREE.CylinderGeometry;
+    laserBeam2: THREE.CylinderGeometry;
+    laserPanel: THREE.BoxGeometry;
+    wallBody: THREE.BoxGeometry;
+    wallBase: THREE.BoxGeometry;
+    wallStripe: THREE.BoxGeometry;
+    wallCrown: THREE.BoxGeometry;
+    hammerPillar: THREE.BoxGeometry;
+    hammerGantry: THREE.BoxGeometry;
+    hammerHub: THREE.CylinderGeometry;
+    hammerArm: THREE.BoxGeometry;
+    hammerHead: THREE.CylinderGeometry;
+    hammerBand: THREE.CylinderGeometry;
+    boulderBall: THREE.SphereGeometry;
+    boulderShadow: THREE.PlaneGeometry;
+    crusherRail: THREE.BoxGeometry;
+    crusherBlock: THREE.BoxGeometry;
+    crusherBumper: THREE.BoxGeometry;
+    crusherCap: THREE.BoxGeometry;
+    popupPlate: THREE.BoxGeometry;
+    popupTrim: THREE.BoxGeometry;
+    popupSpike: THREE.ConeGeometry;
+    gapSlab: THREE.BoxGeometry;
+    gapEdge: THREE.BoxGeometry;
+    boostPad: THREE.PlaneGeometry;
+    boostRim: THREE.BoxGeometry;
+    finishPillar: THREE.BoxGeometry;
+    finishBanner: THREE.BoxGeometry;
+    finishStar: THREE.OctahedronGeometry;
+    finishStrip: THREE.PlaneGeometry;
+  };
   dispose: () => void;
 }
 
@@ -239,6 +276,46 @@ export function createSharedAssets(
     contactShadowMat,
   ];
 
+  const archSpan = LANE_WIDTH * 3.3;
+  const archW = LANE_WIDTH * 3.15;
+  const geos: SharedAssets['geos'] = {
+    hurdleBeam: new THREE.BoxGeometry(LANE_WIDTH * 0.84, 0.58, 0.36),
+    hurdlePost: new THREE.CylinderGeometry(0.09, 0.11, 0.96, 8),
+    hurdleCap: new THREE.SphereGeometry(0.11, 8, 6),
+    laserPylon: new THREE.BoxGeometry(0.26, 2.8, 0.34),
+    laserTopBar: new THREE.BoxGeometry(LANE_WIDTH * 0.92, 0.28, 0.38),
+    laserBeam1: new THREE.CylinderGeometry(0.08, 0.08, LANE_WIDTH * 0.84, 8),
+    laserBeam2: new THREE.CylinderGeometry(0.06, 0.06, LANE_WIDTH * 0.84, 8),
+    laserPanel: new THREE.BoxGeometry(LANE_WIDTH * 0.82, 0.56, 0.14),
+    wallBody: new THREE.BoxGeometry(LANE_WIDTH * 0.88, 2.5, 1.3),
+    wallBase: new THREE.BoxGeometry(LANE_WIDTH * 0.92, 0.32, 1.36),
+    wallStripe: new THREE.BoxGeometry(LANE_WIDTH * 0.82, 0.45, 1.34),
+    wallCrown: new THREE.BoxGeometry(LANE_WIDTH * 0.94, 0.2, 1.4),
+    hammerPillar: new THREE.BoxGeometry(0.45, 5.2, 0.55),
+    hammerGantry: new THREE.BoxGeometry(archSpan + 0.5, 0.52, 0.6),
+    hammerHub: new THREE.CylinderGeometry(0.32, 0.32, 0.72, 12),
+    hammerArm: new THREE.BoxGeometry(0.24, 3.85, 0.24),
+    hammerHead: new THREE.CylinderGeometry(0.62, 0.62, 1.55, 14),
+    hammerBand: new THREE.CylinderGeometry(0.66, 0.66, 0.22, 14),
+    boulderBall: new THREE.SphereGeometry(0.95, 18, 14),
+    boulderShadow: new THREE.PlaneGeometry(2.2, 2.2),
+    crusherRail: new THREE.BoxGeometry(LANE_WIDTH * 3.1, 0.16, 0.28),
+    crusherBlock: new THREE.BoxGeometry(LANE_WIDTH * 0.84, 2.15, 0.92),
+    crusherBumper: new THREE.BoxGeometry(LANE_WIDTH * 0.9, 0.34, 1.0),
+    crusherCap: new THREE.BoxGeometry(LANE_WIDTH * 0.9, 0.24, 0.98),
+    popupPlate: new THREE.BoxGeometry(LANE_WIDTH * 0.86, 0.1, 1.4),
+    popupTrim: new THREE.BoxGeometry(LANE_WIDTH * 0.9, 0.08, 1.46),
+    popupSpike: new THREE.ConeGeometry(0.18, 0.92, 6),
+    gapSlab: new THREE.BoxGeometry(LANE_WIDTH * 0.94, 0.42, 4.4),
+    gapEdge: new THREE.BoxGeometry(LANE_WIDTH * 0.96, 0.14, 4.44),
+    boostPad: new THREE.PlaneGeometry(LANE_WIDTH * 0.78, 3.8),
+    boostRim: new THREE.BoxGeometry(LANE_WIDTH * 0.86, 0.06, 3.9),
+    finishPillar: new THREE.BoxGeometry(0.65, 5.4, 0.65),
+    finishBanner: new THREE.BoxGeometry(archW + 0.8, 1.45, 0.55),
+    finishStar: new THREE.OctahedronGeometry(0.42, 0),
+    finishStrip: new THREE.PlaneGeometry(archW - 0.5, 1.8),
+  };
+
   return {
     hazardMat,
     steelMat,
@@ -262,8 +339,10 @@ export function createSharedAssets(
     spikeMat,
     gapWarnMat,
     contactShadowMat,
+    geos,
     dispose: () => {
       all.forEach((m) => m.dispose());
+      Object.values(geos).forEach((g) => g.dispose());
     },
   };
 }
@@ -280,22 +359,20 @@ export function createObstacle(
   const group = new THREE.Group();
   const x = LANE_POSITIONS[lane] ?? 0;
 
+  const { geos } = assets;
+
   if (kind === 'hurdle') {
     // Low barrier to JUMP over
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.84, 0.58, 0.36), assets.hazardMat);
+    const beam = new THREE.Mesh(geos.hurdleBeam, assets.hazardMat);
     beam.position.y = 0.62;
     beam.castShadow = true;
-    const postGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.96, 10);
-    const postL = new THREE.Mesh(postGeo, assets.darkSteelMat);
+    const postL = new THREE.Mesh(geos.hurdlePost, assets.darkSteelMat);
     postL.position.set(-LANE_WIDTH * 0.41, 0.48, 0);
-    postL.castShadow = true;
-    const postR = new THREE.Mesh(postGeo, assets.darkSteelMat);
+    const postR = new THREE.Mesh(geos.hurdlePost, assets.darkSteelMat);
     postR.position.set(LANE_WIDTH * 0.41, 0.48, 0);
-    postR.castShadow = true;
-    const capGeo = new THREE.SphereGeometry(0.11, 8, 8);
-    const capL = new THREE.Mesh(capGeo, assets.spikeMat);
+    const capL = new THREE.Mesh(geos.hurdleCap, assets.spikeMat);
     capL.position.set(-LANE_WIDTH * 0.41, 0.98, 0);
-    const capR = new THREE.Mesh(capGeo, assets.spikeMat);
+    const capR = new THREE.Mesh(geos.hurdleCap, assets.spikeMat);
     capR.position.set(LANE_WIDTH * 0.41, 0.98, 0);
     group.add(beam, postL, postR, capL, capR);
     group.position.set(x, 0, z);
@@ -319,25 +396,24 @@ export function createObstacle(
 
   if (kind === 'laser_gate') {
     // Overhead laser barrier to SLIDE under (clearance under y = 0.92)
-    const pylonGeo = new THREE.BoxGeometry(0.26, 2.8, 0.34);
-    const pL = new THREE.Mesh(pylonGeo, assets.darkSteelMat);
+    const pL = new THREE.Mesh(geos.laserPylon, assets.darkSteelMat);
     pL.position.set(-LANE_WIDTH * 0.44, 1.4, 0);
     pL.castShadow = true;
-    const pR = new THREE.Mesh(pylonGeo, assets.darkSteelMat);
+    const pR = new THREE.Mesh(geos.laserPylon, assets.darkSteelMat);
     pR.position.set(LANE_WIDTH * 0.44, 1.4, 0);
     pR.castShadow = true;
 
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.92, 0.28, 0.38), assets.hazardMat);
+    const topBar = new THREE.Mesh(geos.laserTopBar, assets.hazardMat);
     topBar.position.y = 2.68;
 
     const beamGroup = new THREE.Group();
-    const beam1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, LANE_WIDTH * 0.84, 10), assets.laserMat);
+    const beam1 = new THREE.Mesh(geos.laserBeam1, assets.laserMat);
     beam1.rotation.z = Math.PI / 2;
     beam1.position.y = 1.18;
-    const beam2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, LANE_WIDTH * 0.84, 10), assets.laserWarnMat);
+    const beam2 = new THREE.Mesh(geos.laserBeam2, assets.laserWarnMat);
     beam2.rotation.z = Math.PI / 2;
     beam2.position.y = 1.68;
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.82, 0.56, 0.14), assets.laserWarnMat);
+    const panel = new THREE.Mesh(geos.laserPanel, assets.laserWarnMat);
     panel.position.y = 1.45;
     beamGroup.add(beam1, beam2, panel);
 
@@ -364,14 +440,14 @@ export function createObstacle(
 
   if (kind === 'wall') {
     // Tall arcade block to DODGE lane around
-    const body = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.88, 2.5, 1.3), assets.wallMat);
+    const body = new THREE.Mesh(geos.wallBody, assets.wallMat);
     body.position.y = 1.25;
     body.castShadow = true;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.92, 0.32, 1.36), assets.darkSteelMat);
+    const base = new THREE.Mesh(geos.wallBase, assets.darkSteelMat);
     base.position.y = 0.16;
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.82, 0.45, 1.34), assets.hazardMat);
+    const stripe = new THREE.Mesh(geos.wallStripe, assets.hazardMat);
     stripe.position.y = 2.05;
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.94, 0.2, 1.4), assets.darkSteelMat);
+    const crown = new THREE.Mesh(geos.wallCrown, assets.darkSteelMat);
     crown.position.y = 2.55;
     group.add(base, body, stripe, crown);
     group.position.set(x, 0, z);
@@ -396,28 +472,28 @@ export function createObstacle(
   if (kind === 'hammer') {
     // Huge overhead gantry swinging hammer pendulum across all 3 lanes!
     const archSpan = LANE_WIDTH * 3.3;
-    const leftP = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.55), assets.darkSteelMat);
+    const leftP = new THREE.Mesh(geos.hammerPillar, assets.darkSteelMat);
     leftP.position.set(-archSpan / 2, 2.6, 0);
-    const rightP = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.55), assets.darkSteelMat);
+    const rightP = new THREE.Mesh(geos.hammerPillar, assets.darkSteelMat);
     rightP.position.set(archSpan / 2, 2.6, 0);
-    const topGantry = new THREE.Mesh(new THREE.BoxGeometry(archSpan + 0.5, 0.52, 0.6), assets.hazardMat);
+    const topGantry = new THREE.Mesh(geos.hammerGantry, assets.hazardMat);
     topGantry.position.set(0, 5.05, 0);
 
     const pivot = new THREE.Group();
     pivot.position.set(0, 4.9, 0);
 
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.72, 14), assets.steelMat);
+    const hub = new THREE.Mesh(geos.hammerHub, assets.steelMat);
     hub.rotation.x = Math.PI / 2;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.85, 0.24), assets.steelMat);
+    const arm = new THREE.Mesh(geos.hammerArm, assets.steelMat);
     arm.position.y = -1.92;
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.55, 16), assets.wallMat);
+    const head = new THREE.Mesh(geos.hammerHead, assets.wallMat);
     head.rotation.z = Math.PI / 2;
     head.position.y = -3.8;
     head.castShadow = true;
-    const bandL = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.22, 16), assets.hazardMat);
+    const bandL = new THREE.Mesh(geos.hammerBand, assets.hazardMat);
     bandL.rotation.z = Math.PI / 2;
     bandL.position.set(-0.62, -3.8, 0);
-    const bandR = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.22, 16), assets.hazardMat);
+    const bandR = new THREE.Mesh(geos.hammerBand, assets.hazardMat);
     bandR.rotation.z = Math.PI / 2;
     bandR.position.set(0.62, -3.8, 0);
     pivot.add(hub, arm, head, bandL, bandR);
@@ -446,10 +522,10 @@ export function createObstacle(
 
   if (kind === 'boulder') {
     // Giant rolling ball rushing down a lane toward the player!
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.95, 22, 18), assets.boulderMat);
+    const ball = new THREE.Mesh(geos.boulderBall, assets.boulderMat);
     ball.position.y = 0.95;
     ball.castShadow = true;
-    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), assets.contactShadowMat);
+    const shadow = new THREE.Mesh(geos.boulderShadow, assets.contactShadowMat);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.04;
     group.add(ball, shadow);
@@ -476,15 +552,15 @@ export function createObstacle(
 
   if (kind === 'crusher') {
     // Sliding block that glides smoothly across the full track width on a steel rail
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 3.1, 0.16, 0.28), assets.darkSteelMat);
+    const rail = new THREE.Mesh(geos.crusherRail, assets.darkSteelMat);
     rail.position.y = 0.08;
     const slider = new THREE.Group();
-    const block = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.84, 2.15, 0.92), assets.hazardMat);
+    const block = new THREE.Mesh(geos.crusherBlock, assets.hazardMat);
     block.position.y = 1.15;
     block.castShadow = true;
-    const bumper = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.9, 0.34, 1.0), assets.wallMat);
+    const bumper = new THREE.Mesh(geos.crusherBumper, assets.wallMat);
     bumper.position.y = 0.32;
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.9, 0.24, 0.98), assets.darkSteelMat);
+    const cap = new THREE.Mesh(geos.crusherCap, assets.darkSteelMat);
     cap.position.y = 2.22;
     slider.add(block, bumper, cap);
     group.add(rail, slider);
@@ -511,18 +587,16 @@ export function createObstacle(
 
   if (kind === 'popup_trap') {
     // Floor warning plate that pops sharp cartoon spikes when player nears!
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.86, 0.1, 1.4), assets.darkSteelMat);
+    const plate = new THREE.Mesh(geos.popupPlate, assets.darkSteelMat);
     plate.position.y = 0.05;
-    const warnTrim = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.9, 0.08, 1.46), assets.spikeMat);
+    const warnTrim = new THREE.Mesh(geos.popupTrim, assets.spikeMat);
     warnTrim.position.y = 0.03;
 
     const spikes = new THREE.Group();
-    const spikeGeo = new THREE.ConeGeometry(0.18, 0.92, 6);
     for (let sx = -0.7; sx <= 0.71; sx += 0.7) {
       for (let sz = -0.35; sz <= 0.36; sz += 0.7) {
-        const sp = new THREE.Mesh(spikeGeo, assets.spikeMat);
+        const sp = new THREE.Mesh(geos.popupSpike, assets.spikeMat);
         sp.position.set(sx, 0.46, sz);
-        sp.castShadow = true;
         spikes.add(sp);
       }
     }
@@ -550,9 +624,9 @@ export function createObstacle(
 
   if (kind === 'falling_gap') {
     // Cracked warning platform slab that tilts & plunges away!
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.94, 0.42, 4.4), assets.gapWarnMat);
+    const slab = new THREE.Mesh(geos.gapSlab, assets.gapWarnMat);
     slab.position.y = -0.18;
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.96, 0.14, 4.44), assets.hazardMat);
+    const edge = new THREE.Mesh(geos.gapEdge, assets.hazardMat);
     edge.position.y = -0.02;
     group.add(slab, edge);
     group.position.set(x, 0, z);
@@ -576,10 +650,10 @@ export function createObstacle(
   }
 
   if (kind === 'boost_pad') {
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(LANE_WIDTH * 0.78, 3.8), assets.boostMat);
+    const pad = new THREE.Mesh(geos.boostPad, assets.boostMat);
     pad.rotation.x = -Math.PI / 2;
     pad.position.y = 0.04;
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 0.86, 0.06, 3.9), assets.steelMat);
+    const rim = new THREE.Mesh(geos.boostRim, assets.steelMat);
     rim.position.y = 0.015;
     group.add(rim, pad);
     group.position.set(x, 0, z);
@@ -603,19 +677,17 @@ export function createObstacle(
 
   // finish_gate
   const archW = LANE_WIDTH * 3.15;
-  const pillarGeo = new THREE.BoxGeometry(0.65, 5.4, 0.65);
-  const pL = new THREE.Mesh(pillarGeo, assets.checkerMat);
+  const pL = new THREE.Mesh(geos.finishPillar, assets.checkerMat);
   pL.position.set(-archW / 2, 2.7, 0);
-  const pR = new THREE.Mesh(pillarGeo, assets.checkerMat);
+  const pR = new THREE.Mesh(geos.finishPillar, assets.checkerMat);
   pR.position.set(archW / 2, 2.7, 0);
-  const banner = new THREE.Mesh(new THREE.BoxGeometry(archW + 0.8, 1.45, 0.55), assets.checkerMat);
+  const banner = new THREE.Mesh(geos.finishBanner, assets.checkerMat);
   banner.position.set(0, 4.9, 0);
-  const starGeo = new THREE.OctahedronGeometry(0.42, 0);
-  const sL = new THREE.Mesh(starGeo, assets.coinMat);
+  const sL = new THREE.Mesh(geos.finishStar, assets.coinMat);
   sL.position.set(-archW / 2, 5.8, 0);
-  const sR = new THREE.Mesh(starGeo, assets.coinMat);
+  const sR = new THREE.Mesh(geos.finishStar, assets.coinMat);
   sR.position.set(archW / 2, 5.8, 0);
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(archW - 0.5, 1.8), assets.checkerMat);
+  const strip = new THREE.Mesh(geos.finishStrip, assets.checkerMat);
   strip.rotation.x = -Math.PI / 2;
   strip.position.y = 0.04;
   group.add(pL, pR, banner, sL, sR, strip);
