@@ -164,6 +164,7 @@ export interface LiveHudState {
   lives: number;
   maxLives: number;
   shieldActive: boolean;
+  startInvulnTimeLeft: number;
   boostTimeLeft: number;
   magnetTimeLeft: number;
   coinStreak: number;

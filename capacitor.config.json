@@ -2,12 +2,12 @@
   "appId": "com.dontstop.impossible",
   "appName": "DON'T STOP!",
   "webDir": "dist",
-  "backgroundColor": "#182235",
+  "backgroundColor": "#38BDF8",
   "server": {
     "androidScheme": "https"
   },
   "android": {
     "allowMixedContent": false,
-    "backgroundColor": "#182235"
+    "backgroundColor": "#38BDF8"
   }
 }

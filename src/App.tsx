@@ -69,6 +69,7 @@ const INITIAL_HUD: LiveHudState = {
   lives: 3,
   maxLives: 3,
   shieldActive: false,
+  startInvulnTimeLeft: 0,
   boostTimeLeft: 0,
   magnetTimeLeft: 0,
   coinStreak: 0,
@@ -150,6 +151,7 @@ export default function App() {
       {
         onHudUpdate: (nextHud) => setHud(nextHud),
         onContextLost: () => setContextLost(true),
+        onContextRestored: () => setContextLost(false),
         onRunFinished: (runSummary, runStats) => {
           const { next, isNewBest, newlyUnlockedSkins } = applyRunToProgress(
             progressRef.current,
@@ -427,7 +429,7 @@ export default function App() {
 
   return (
     <div
-      className="relative w-full h-full overflow-hidden bg-[#182235]"
+      className="relative w-full h-full overflow-hidden bg-gradient-to-b from-[#38BDF8] to-[#93C5FD]"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -586,7 +588,7 @@ export default function App() {
 
       {/* PAUSE MENU */}
       {screen === 'paused' && (
-        <div className="fixed inset-0 z-30 bg-slate-950/75 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-30 bg-slate-950/50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-[#131D31] border border-white/15 rounded-2xl p-6 text-center space-y-4">
             <h2 className="font-display text-3xl font-extrabold text-white">Paused</h2>
             <p className="text-xs text-slate-300 tabular-nums">
@@ -627,7 +629,7 @@ export default function App() {
 
       {/* GAME OVER / VICTORY SCREEN */}
       {(screen === 'gameover' || screen === 'victory') && summary && (
-        <div className="fixed inset-0 z-30 bg-slate-950/75 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-30 bg-slate-950/50 flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#131D31] border border-white/15 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
             <div>
               <div

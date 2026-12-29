@@ -42,6 +42,9 @@ export function GameHud({
 }: GameHudProps) {
   const progressPct =
     hud.targetDistance > 0 ? Math.min(100, Math.round((hud.distance / hud.targetDistance) * 100)) : 0;
+  const boostPct = Math.max(0, Math.min(100, (hud.boostTimeLeft / 2.6) * 100));
+  const boostEnding = hud.boostTimeLeft > 0 && hud.boostTimeLeft <= 0.7;
+  const boostMid = hud.boostTimeLeft > 0.7 && hud.boostTimeLeft <= 1.3;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-5">
@@ -50,14 +53,86 @@ export function GameHud({
         <div className="fixed inset-0 border-4 sm:border-8 border-amber-400/80 pointer-events-none" />
       )}
 
-      {/* Screen-edge cyan Turbo Booster glow */}
+      {/* Screen-edge Turbo Booster glow (shifts cyan -> amber -> rose as boost ends) */}
       {hud.boostTimeLeft > 0 && (
         <div
-          className="fixed inset-0 border-4 sm:border-8 border-cyan-300/75 pointer-events-none"
+          className={`fixed inset-0 border-4 sm:border-8 pointer-events-none transition-colors duration-150 ${
+            boostEnding
+              ? 'border-rose-400/85 animate-pulse'
+              : boostMid
+                ? 'border-amber-300/80'
+                : 'border-cyan-300/75'
+          }`}
           style={{
-            boxShadow: 'inset 0 0 90px rgba(34, 211, 238, 0.35)',
+            boxShadow: boostEnding
+              ? 'inset 0 0 95px rgba(251, 113, 133, 0.42)'
+              : boostMid
+                ? 'inset 0 0 90px rgba(251, 191, 36, 0.35)'
+                : 'inset 0 0 90px rgba(34, 211, 238, 0.35)',
           }}
         />
+      )}
+
+      {/* Big Vertical Side Boost Time Chart */}
+      {hud.boostTimeLeft > 0 && (
+        <aside
+          aria-label={`Boost time remaining ${hud.boostTimeLeft.toFixed(1)} seconds`}
+          className={`pointer-events-none fixed right-3 sm:right-5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-1.5 bg-slate-950/85 border-2 rounded-2xl p-2 sm:p-2.5 shadow-2xl transition-colors duration-150 ${
+            boostEnding
+              ? 'border-rose-400'
+              : boostMid
+                ? 'border-amber-300'
+                : 'border-cyan-300'
+          }`}
+        >
+          <div
+            className={`flex items-center gap-0.5 font-display text-[10px] sm:text-xs font-extrabold tracking-wide uppercase ${
+              boostEnding ? 'text-rose-300' : boostMid ? 'text-amber-300' : 'text-cyan-300'
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5 fill-current" />
+            <span>BOOST</span>
+          </div>
+
+          <div
+            className={`font-display text-base sm:text-xl font-extrabold tabular-nums leading-none ${
+              boostEnding ? 'text-rose-300' : boostMid ? 'text-amber-200' : 'text-white'
+            }`}
+          >
+            {hud.boostTimeLeft.toFixed(1)}s
+          </div>
+
+          {/* Vertical Chart Bar with Tick Marks */}
+          <div className="relative w-7 sm:w-9 h-44 sm:h-56 rounded-xl bg-slate-800/95 border border-white/15 overflow-hidden">
+            {/* Horizontal grid ticks */}
+            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between py-[25%]">
+              <div className="w-full h-px bg-white/30" />
+              <div className="w-full h-px bg-white/35" />
+              <div className="w-full h-px bg-white/30" />
+            </div>
+
+            {/* Draining Fill */}
+            <div
+              className={`absolute bottom-0 left-0 right-0 rounded-b-lg transition-[height] duration-100 ease-linear bg-gradient-to-t ${
+                boostEnding
+                  ? 'from-rose-600 via-rose-400 to-amber-300'
+                  : boostMid
+                    ? 'from-amber-500 via-amber-300 to-yellow-200'
+                    : 'from-cyan-500 via-cyan-300 to-white'
+              }`}
+              style={{ height: `${boostPct}%` }}
+            />
+          </div>
+
+          <div
+            className={`flex items-center gap-1 text-[10px] font-bold uppercase ${
+              boostEnding ? 'text-rose-300' : 'text-slate-200'
+            }`}
+          >
+            <Shield className="w-3 h-3" />
+            <span>{boostEnding ? 'Ending' : 'Safe'}</span>
+          </div>
+        </aside>
       )}
 
       {/* Top HUD Bar */}
@@ -170,16 +245,18 @@ export function GameHud({
           {/* Power-up active indicators */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             {hud.boostTimeLeft > 0 && (
-              <div className="bg-cyan-400 text-slate-950 rounded-lg px-2.5 py-1 text-xs font-extrabold flex items-center gap-1.5 tabular-nums">
+              <div
+                className={`text-slate-950 rounded-lg px-2.5 py-1 text-xs font-extrabold flex items-center gap-1 tabular-nums transition-colors ${
+                  boostEnding
+                    ? 'bg-rose-400'
+                    : boostMid
+                      ? 'bg-amber-300'
+                      : 'bg-cyan-400'
+                }`}
+              >
                 <Zap className="w-3.5 h-3.5 fill-current" />
-                <span>Turbo</span>
-                <div className="w-14 h-1.5 bg-slate-950/25 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-slate-950 transition-all duration-100"
-                    style={{ width: `${Math.min(100, (hud.boostTimeLeft / 2.6) * 100)}%` }}
-                  />
-                </div>
-                <span>{hud.boostTimeLeft.toFixed(1)}s</span>
+                <Shield className="w-3.5 h-3.5" />
+                <span>Turbo · Safe</span>
               </div>
             )}
             {hud.coinStreak >= 3 && (
@@ -195,6 +272,12 @@ export function GameHud({
                 <Sparkles className="w-3.5 h-3.5" />
                 {hud.coinStreak} Streak
                 {hud.coinMultiplier > 1 ? ` · ${hud.coinMultiplier}x` : ''}
+              </div>
+            )}
+            {hud.startInvulnTimeLeft > 0 && (
+              <div className="bg-emerald-400 text-slate-950 rounded-lg px-2.5 py-1 text-xs font-extrabold flex items-center gap-1 tabular-nums">
+                <Shield className="w-3.5 h-3.5" />
+                Safe {hud.startInvulnTimeLeft.toFixed(1)}s
               </div>
             )}
             {hud.shieldActive && (

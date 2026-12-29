@@ -45,8 +45,12 @@ import type {
 } from './types';
 
 interface PooledParticle {
-  mesh: THREE.Mesh;
   active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
   vx: number;
   vy: number;
   vz: number;
@@ -76,6 +80,7 @@ export interface EngineCallbacks {
   onHudUpdate: (hud: LiveHudState) => void;
   onRunFinished: (summary: RunSummary, runStats: { jumps: number; slides: number }) => void;
   onContextLost: () => void;
+  onContextRestored?: () => void;
 }
 
 const _vec3 = new THREE.Vector3();
@@ -155,13 +160,16 @@ export class RunnerGameEngine {
   private obstacles: ObstacleEntity[] = [];
   private collectibles: CollectibleEntity[] = [];
 
-  // Zero-GC pre-allocated particle pool & shockwave rings
+  // Zero-GC instanced particle pool (90 particles in 1 draw call!) & shockwave rings
   private particlePool: PooledParticle[] = [];
   private particleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
-  private particleMatCache = new Map<number, THREE.MeshBasicMaterial>();
+  private particleMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  private particleInst!: THREE.InstancedMesh;
+  private particleDirty = false;
   private shockwaves: ShockwaveRing[] = [];
-  private shockwaveGeo = new THREE.RingGeometry(0.65, 0.92, 28);
+  private shockwaveGeo = new THREE.RingGeometry(0.65, 0.92, 24);
   private dustTimer = 0;
+  private biomeBlendActive = false;
 
   private frameId = 0;
   private disposed = false;
@@ -170,10 +178,8 @@ export class RunnerGameEngine {
   private clockTime = 0;
   private staticDisposables: { dispose: () => void }[] = [];
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
-  private targetPixelRatio = 1;
-  private activePixelRatio = 1;
-  private frameSampleSum = 0;
-  private frameSampleCount = 0;
+  private contextLost = false;
+  private smoothDt = 1 / 60;
   private speedLinesDirty = true;
 
   // Game state
@@ -240,6 +246,7 @@ export class RunnerGameEngine {
   private timeLeft = 60;
   private shieldActive = false;
   private invulnTimer = 0;
+  private startInvulnTimer = 0;
   private magnetTimer = 0;
   private coinStreak = 0;
   private coinStreakTimer = 0;
@@ -289,14 +296,13 @@ export class RunnerGameEngine {
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
+      alpha: false,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
-    this.targetPixelRatio = this.getMaxPixelRatio(quality);
-    this.activePixelRatio = this.targetPixelRatio;
-    this.renderer.setPixelRatio(this.activePixelRatio);
+    this.renderer.setPixelRatio(this.getMaxPixelRatio(quality));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl && quality === 'high';
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
@@ -314,6 +320,7 @@ export class RunnerGameEngine {
     this.scene = new THREE.Scene();
     const skyPalette = BIOME_PALETTES.skyway;
     this.scene.background = new THREE.Color(skyPalette.skyTop);
+    this.renderer.setClearColor(skyPalette.skyTop, 1);
     this.fog = new THREE.Fog(skyPalette.fog, skyPalette.fogNear, skyPalette.fogFar);
     this.scene.fog = this.fog;
 
@@ -354,9 +361,11 @@ export class RunnerGameEngine {
     this.keyLight = new THREE.DirectionalLight(skyPalette.keyLight, skyPalette.keyIntensity);
     this.keyLight.position.set(14, 24, 16);
     if (!this.isSoftwareGl) {
+      const isCoarse = window.matchMedia?.('(pointer: coarse)').matches;
+      const shadowSize = isCoarse ? 512 : 1024;
       this.keyLight.castShadow = true;
-      this.keyLight.shadow.mapSize.width = 1024;
-      this.keyLight.shadow.mapSize.height = 1024;
+      this.keyLight.shadow.mapSize.width = shadowSize;
+      this.keyLight.shadow.mapSize.height = shadowSize;
       this.keyLight.shadow.camera.near = 2;
       this.keyLight.shadow.camera.far = 70;
       const d = 22;
@@ -445,24 +454,44 @@ export class RunnerGameEngine {
     this.populateInitialAttractTrack();
 
     window.addEventListener('resize', this.handleResize);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     canvas.addEventListener('webglcontextlost', this.handleContextLost, false);
+    canvas.addEventListener('webglcontextrestored', this.handleContextRestored, false);
 
+    this.renderer.render(this.scene, this.camera);
     this.lastTime = performance.now();
     this.scheduleNextTick();
   }
 
+  private handleVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      this.lastTime = performance.now();
+      this.smoothDt = 1 / 60;
+    }
+  };
+
   private handleContextLost = (e: Event) => {
     e.preventDefault();
+    this.contextLost = true;
     this.callbacks.onContextLost();
   };
 
+  private handleContextRestored = () => {
+    this.contextLost = false;
+    this.lastTime = performance.now();
+    this.smoothDt = 1 / 60;
+    this.renderer.render(this.scene, this.camera);
+    this.callbacks.onContextRestored?.();
+  };
+
   private handleResize = () => {
-    if (this.disposed) return;
+    if (this.disposed || this.contextLost) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.renderer.render(this.scene, this.camera);
   };
 
   private buildTrack(): void {
@@ -563,15 +592,22 @@ export class RunnerGameEngine {
   }
 
   private buildParticlePool(): void {
-    const defaultMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    this.particleMatCache.set(0xffffff, defaultMat);
-    for (let i = 0; i < 90; i++) {
-      const mesh = new THREE.Mesh(this.particleGeo, defaultMat);
-      mesh.visible = false;
-      this.scene.add(mesh);
+    const count = 90;
+    this.particleInst = new THREE.InstancedMesh(this.particleGeo, this.particleMat, count);
+    this.particleInst.frustumCulled = false;
+    this.particleInst.visible = false;
+    _dummy.scale.set(0, 0, 0);
+    _dummy.updateMatrix();
+    for (let i = 0; i < count; i++) {
+      this.particleInst.setMatrixAt(i, _dummy.matrix);
+      this.particleInst.setColorAt(i, _targetColor.setHex(0xffffff));
       this.particlePool.push({
-        mesh,
         active: false,
+        x: 0,
+        y: 0,
+        z: 0,
+        rx: 0,
+        ry: 0,
         vx: 0,
         vy: 0,
         vz: 0,
@@ -580,6 +616,9 @@ export class RunnerGameEngine {
         rotSpeed: 6,
       });
     }
+    this.particleInst.instanceMatrix.needsUpdate = true;
+    if (this.particleInst.instanceColor) this.particleInst.instanceColor.needsUpdate = true;
+    this.scene.add(this.particleInst);
 
     // 8 expanding 3D shockwave rings (boost pads, landing, shield, hits)
     this.shockwaveGeo.rotateX(-Math.PI / 2);
@@ -719,10 +758,11 @@ export class RunnerGameEngine {
 
   public setQuality(quality: 'high' | 'low'): void {
     this.quality = quality;
-    this.targetPixelRatio = this.getMaxPixelRatio(quality);
-    this.activePixelRatio = this.targetPixelRatio;
-    this.renderer.setPixelRatio(this.activePixelRatio);
+    this.renderer.setPixelRatio(this.getMaxPixelRatio(quality));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl && quality === 'high';
+    if (!this.contextLost) {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   public applyBiome(biome: BiomeId, instant = false): void {
@@ -737,6 +777,7 @@ export class RunnerGameEngine {
     this.sharedRailMat.emissive.setHex(palette.railEmissive);
     this.sharedArchGlowMat.color.setHex(palette.accentProp2);
     if (instant) {
+      this.biomeBlendActive = false;
       (this.scene.background as THREE.Color).setHex(palette.skyTop);
       this.skyMat.uniforms.uTopColor.value.setHex(palette.skyTop);
       this.skyMat.uniforms.uHorizonColor.value.setHex(palette.fog);
@@ -748,6 +789,8 @@ export class RunnerGameEngine {
       this.hemiLight.color.setHex(palette.hemiSky);
       this.hemiLight.groundColor.setHex(palette.hemiGround);
       this.hemiLight.intensity = palette.hemiIntensity;
+    } else {
+      this.biomeBlendActive = true;
     }
   }
 
@@ -780,7 +823,7 @@ export class RunnerGameEngine {
     } else if (mode === 'time_attack') {
       this.targetDistance = 0;
       this.baseSpeed = 24;
-      this.maxSpeed = 44;
+      this.maxSpeed = 48;
       this.timeLeft = 60;
       this.applyBiome('candy', true);
       this.challengeTitle = 'Time Attack Sprint';
@@ -789,7 +832,7 @@ export class RunnerGameEngine {
     } else if (mode === 'impossible') {
       this.targetDistance = 0;
       this.baseSpeed = 30;
-      this.maxSpeed = 52;
+      this.maxSpeed = 58;
       this.applyBiome('magma', true);
       this.challengeTitle = 'IMPOSSIBLE MODE';
       this.challengeSubtitle = 'Zero shields. Relentless traps.';
@@ -797,7 +840,7 @@ export class RunnerGameEngine {
     } else if (mode === 'daily') {
       this.targetDistance = 650;
       this.baseSpeed = 24;
-      this.maxSpeed = 38;
+      this.maxSpeed = 42;
       this.applyBiome('frost', true);
       this.challengeTitle = `Daily Course (${getTodayUtcKey()})`;
       this.challengeSubtitle = 'Reach 650m for 150 bonus coins!';
@@ -805,7 +848,7 @@ export class RunnerGameEngine {
     } else {
       this.targetDistance = 0;
       this.baseSpeed = 20;
-      this.maxSpeed = 46;
+      this.maxSpeed = 54;
       this.applyBiome('skyway', true);
       this.challengeTitle = 'Endless Survival';
       this.challengeSubtitle = 'New challenge every 30 seconds!';
@@ -824,10 +867,12 @@ export class RunnerGameEngine {
     this.nearMisses = 0;
     this.jumps = 0;
     this.slides = 0;
+    this.maxLives = 3;
     this.lives = this.maxLives;
     this.elapsed = 0;
     this.shieldActive = false;
-    this.invulnTimer = 0;
+    this.invulnTimer = 3.0;
+    this.startInvulnTimer = 3.0;
     this.magnetTimer = 0;
     this.coinStreak = 0;
     this.coinStreakTimer = 0;
@@ -861,6 +906,7 @@ export class RunnerGameEngine {
     this.characterRig.root.position.set(0, 0, 0);
     this.characterRig.root.rotation.set(0, 0, 0);
     this.characterRig.root.scale.set(1, 1, 1);
+    this.characterRig.root.visible = true;
     this.characterRig.bodyPivot.rotation.set(0, 0, 0);
     this.characterRig.bodyPivot.scale.set(1, 1, 1);
     this.characterRig.shieldMesh.visible = false;
@@ -909,9 +955,12 @@ export class RunnerGameEngine {
     this.playerLean = 0;
     this.playerYaw = 0;
     this.isSliding = false;
+    this.invulnTimer = 0;
+    this.startInvulnTimer = 0;
     this.characterRig.root.position.set(0, 0, 0);
     this.characterRig.root.rotation.set(0, 0, 0);
     this.characterRig.root.scale.set(1, 1, 1);
+    this.characterRig.root.visible = true;
     this.characterRig.bodyPivot.rotation.set(0, 0, 0);
     this.characterRig.bodyPivot.scale.set(1, 1, 1);
     this.characterRig.shieldMesh.visible = false;
@@ -999,21 +1048,18 @@ export class RunnerGameEngine {
   }
 
   private spawnBurst(x: number, y: number, z: number, colorHex: number, count: number, power = 6): void {
-    let mat = this.particleMatCache.get(colorHex);
-    if (!mat) {
-      mat = new THREE.MeshBasicMaterial({ color: colorHex });
-      this.particleMatCache.set(colorHex, mat);
-    }
     let spawned = 0;
     const cap = this.quality === 'high' ? count : Math.max(2, Math.ceil(count * 0.55));
+    _targetColor.setHex(colorHex);
     for (let i = 0; i < this.particlePool.length && spawned < cap; i++) {
       const p = this.particlePool[i];
       if (p.active) continue;
       p.active = true;
-      p.mesh.material = mat;
-      p.mesh.position.set(x, y, z);
-      p.mesh.scale.setScalar(1);
-      p.mesh.visible = true;
+      p.x = x;
+      p.y = y;
+      p.z = z;
+      p.rx = 0;
+      p.ry = 0;
       const angle = Math.random() * Math.PI * 2;
       const spd = (0.35 + Math.random() * 0.65) * power;
       p.vx = Math.cos(angle) * spd;
@@ -1022,7 +1068,13 @@ export class RunnerGameEngine {
       p.life = 0;
       p.maxLife = 0.36 + Math.random() * 0.32;
       p.rotSpeed = 6 + Math.random() * 8;
+      this.particleInst.setColorAt(i, _targetColor);
       spawned += 1;
+    }
+    if (spawned > 0) {
+      this.particleDirty = true;
+      this.particleInst.visible = true;
+      if (this.particleInst.instanceColor) this.particleInst.instanceColor.needsUpdate = true;
     }
   }
 
@@ -1135,17 +1187,19 @@ export class RunnerGameEngine {
     const roll = r();
     const safeLane = Math.floor(r() * 3);
 
-    // Rich connecting golden coin trail leading smoothly from previous safe lane into next!
-    if (r() < 0.35 && this.patternCount > 1) {
+    // Occasional connecting coin trail leading from previous safe lane into next
+    const trailRoll = r();
+    if (trailRoll < 0.14 && this.patternCount > 1) {
       this.spawnCoinSlalom(this.lastSafeLane, z + 10.5, r() < 0.5 ? 1 : -1, 2.3);
-    } else {
-      this.spawnCoinLine(this.lastSafeLane, z + 10.5, 3, 2.3, 0.96, r() < 0.35);
+    } else if (trailRoll < 0.34) {
+      this.spawnCoinLine(this.lastSafeLane, z + 10.5, 2, 2.3, 0.96, r() < 0.18);
     }
 
+    const prevSpawnZ = this.nextSpawnZ;
     if (activeEventId === 'hammer_storm' || (roll < 0.14 && this.patternCount > 2)) {
       this.addObstacle('hammer', 1, z);
-      this.spawnCoinLine(safeLane, z + 4.5, 4, 2.4, 0.96, true);
-      if (r() < 0.5) this.addCollectible('gem', safeLane, 1.1, z - 5.5);
+      this.spawnCoinLine(safeLane, z + 4.5, 2, 2.4, 0.96, r() < 0.22);
+      if (r() < 0.25) this.addCollectible('gem', safeLane, 1.1, z - 5.5);
       this.nextSpawnZ -= 18 - difficulty * 4;
     } else if (activeEventId === 'laser_gauntlet' || roll < 0.30) {
       const count = r() < 0.55 ? 2 : 3;
@@ -1155,8 +1209,8 @@ export class RunnerGameEngine {
         lanes.splice(omit, 1);
       }
       lanes.forEach((l) => this.addObstacle('laser_gate', l, z));
-      // Low coin ribbon guiding players to SLIDE right through!
-      this.spawnCoinLine(lanes[0], z + 4.2, 5, 2.1, 0.54, true);
+      // Low coin ribbon guiding players to SLIDE right through
+      this.spawnCoinLine(lanes[0], z + 4.2, 3, 2.1, 0.54, r() < 0.2);
       this.nextSpawnZ -= 17 - difficulty * 3.5;
     } else if (activeEventId === 'meteor_roll' || (roll < 0.46 && this.patternCount > 1)) {
       const boulderLane = Math.floor(r() * 3);
@@ -1166,11 +1220,11 @@ export class RunnerGameEngine {
         this.addObstacle('boulder', secondLane, z - 16);
       }
       const dodgeLane = (boulderLane + 1) % 3;
-      this.spawnCoinLine(dodgeLane, z + 4, 5, 2.3, 0.96, r() < 0.65);
+      this.spawnCoinLine(dodgeLane, z + 4, 3, 2.3, 0.96, r() < 0.2);
       this.nextSpawnZ -= 19 - difficulty * 4;
     } else if (activeEventId === 'crusher_zone' || (roll < 0.58 && this.patternCount > 2)) {
       this.addObstacle('crusher', 1, z);
-      this.spawnCoinLine(safeLane, z + 4.5, 4, 2.4, 0.96, true);
+      this.spawnCoinLine(safeLane, z + 4.5, 2, 2.4, 0.96, r() < 0.2);
       this.nextSpawnZ -= 18 - difficulty * 3.5;
     } else if (activeEventId === 'quake_falls' || (roll < 0.70 && this.patternCount > 2)) {
       const gapLane = Math.floor(r() * 3);
@@ -1179,12 +1233,14 @@ export class RunnerGameEngine {
         const secondGap = (gapLane + 1) % 3;
         this.addObstacle('falling_gap', secondGap, z);
       }
-      // Jump coin arc arching directly over the falling gap with a gleaming 5x MEGA coin!
-      this.spawnCoinArc(gapLane, z + 3.2, 5, 2.15, 2.0, true);
+      // Jump coin arc over the falling gap
+      this.spawnCoinArc(gapLane, z + 3.2, 3, 2.15, 2.0, r() < 0.25);
       this.nextSpawnZ -= 20 - difficulty * 3;
     } else if (activeEventId === 'gold_rush') {
       for (let l = 0; l < 3; l++) {
-        this.spawnCoinLine(l, z + 3, 5, 2.3, 0.96, l === safeLane);
+        if (l !== (safeLane + 2) % 3) {
+          this.spawnCoinLine(l, z + 3, 3, 2.3, 0.96, l === safeLane && r() < 0.5);
+        }
       }
       this.addCollectible('mega_coin', safeLane, 2.35, z - 4);
       this.addObstacle('hurdle', (safeLane + 1) % 3, z - 6);
@@ -1195,7 +1251,7 @@ export class RunnerGameEngine {
           this.addObstacle('hurdle', l, z);
         }
       }
-      this.spawnCoinArc(safeLane, z + 3.4, 5, 1.95, 2.0, r() < 0.55);
+      this.spawnCoinArc(safeLane, z + 3.4, 3, 1.95, 2.0, r() < 0.2);
       this.nextSpawnZ -= 16 - difficulty * 3.5;
     } else {
       for (let l = 0; l < 3; l++) {
@@ -1205,25 +1261,34 @@ export class RunnerGameEngine {
           this.addObstacle('popup_trap', l, z - 3);
         }
       }
-      this.spawnCoinLine(safeLane, z + 4.5, 5, 2.25, 0.96, r() < 0.65);
+      this.spawnCoinLine(safeLane, z + 4.5, 3, 2.25, 0.96, r() < 0.2);
       this.nextSpawnZ -= 17 - difficulty * 3.5;
     }
 
-    // Abundant glowing Boost Pads + juicy coin lines behind them!
+    // Keep reaction spacing fair as runner speed gradually climbs
+    const baseGap = prevSpawnZ - this.nextSpawnZ;
+    if (!attractOnly && baseGap > 0 && this.speed > 26) {
+      const gapScale = Math.min(1.55, this.speed / 26);
+      this.nextSpawnZ = prevSpawnZ - baseGap * gapScale;
+    }
+
+    // Rare glowing Boost Pads + small coin trail behind them
     if (!attractOnly) {
       const boostChance =
-        this.mode === 'time_attack' ? 0.5 : activeEventId === 'speed_surge' ? 0.55 : 0.28;
+        this.mode === 'time_attack' ? 0.22 : activeEventId === 'speed_surge' ? 0.26 : 0.11;
       if (r() < boostChance) {
         const boostLane = safeLane;
         this.addObstacle('boost_pad', boostLane, z + 6.8);
-        this.spawnCoinLine(boostLane, z + 3.2, 4, 2.2, 0.98, true);
+        this.spawnCoinLine(boostLane, z + 3.2, 2, 2.2, 0.98, false);
       }
 
-      if (this.mode !== 'impossible' && r() < 0.095 && !this.shieldActive) {
+      if (this.mode !== 'impossible' && this.lives < 5 && r() < 0.015) {
+        this.addCollectible('heart', safeLane, 1.25, z - 7);
+      } else if (this.mode !== 'impossible' && r() < 0.095 && !this.shieldActive) {
         this.addCollectible('shield', safeLane, 1.15, z - 7);
       } else if (r() < 0.09 && this.magnetTimer <= 0) {
         this.addCollectible('magnet', (safeLane + 1) % 3, 1.15, z - 7);
-      } else if (r() < 0.22) {
+      } else if (r() < 0.12) {
         this.addCollectible('gem', Math.floor(r() * 3), 1.35, z - 8);
       }
     }
@@ -1263,52 +1328,34 @@ export class RunnerGameEngine {
   private tick(): void {
     if (this.disposed) return;
     const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+    const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
+    const dt = this.isSoftwareGl ? rawDt : (this.smoothDt = this.smoothDt * 0.72 + rawDt * 0.28);
     this.clockTime += dt;
 
-    if (this.screen === 'playing' || this.screen === 'menu') {
-      this.updateSimulation(dt);
-    } else if (this.screen === 'victory' || this.screen === 'gameover') {
-      this.updateParticles(dt);
-      this.updateShockwaves(dt);
-      this.updateScenery(dt * 0.35);
-      if (this.screen === 'victory') {
-        this.characterRig.bodyPivot.position.y = Math.abs(Math.sin(this.clockTime * 7)) * 0.65;
-        this.characterRig.root.rotation.y += dt * 1.6;
+    if (!this.contextLost) {
+      if (this.screen === 'playing' || this.screen === 'menu') {
+        this.updateSimulation(dt);
+      } else if (this.screen === 'victory' || this.screen === 'gameover') {
+        this.updateParticles(dt);
+        this.updateShockwaves(dt);
+        this.updateScenery(dt * 0.35);
+        if (this.screen === 'victory') {
+          this.characterRig.bodyPivot.position.y = Math.abs(Math.sin(this.clockTime * 7)) * 0.65;
+          this.characterRig.root.rotation.y += dt * 1.6;
+        }
       }
-    }
 
-    this.updateBiomeBlend(dt);
-    this.updateSpeedLines(dt);
-    this.updateCamera(dt);
-    this.renderer.render(this.scene, this.camera);
+      this.updateBiomeBlend(dt);
+      this.updateSpeedLines(dt);
+      this.updateCamera(dt);
+      this.renderer.render(this.scene, this.camera);
+    }
 
     this.hudEmitTimer += dt;
     if (this.screen === 'playing' && this.hudEmitTimer >= 0.1) {
       this.hudEmitTimer = 0;
       this.emitHud();
-    }
-
-    // Adaptive pixel-ratio scaling on real hardware GPUs if frame times spike
-    if (!this.isSoftwareGl && this.screen === 'playing') {
-      this.frameSampleSum += dt;
-      this.frameSampleCount += 1;
-      if (this.frameSampleCount >= 45) {
-        const avgDt = this.frameSampleSum / this.frameSampleCount;
-        this.frameSampleSum = 0;
-        this.frameSampleCount = 0;
-        if (avgDt > 0.026 && this.activePixelRatio > 0.85) {
-          this.activePixelRatio = Math.max(0.85, Number((this.activePixelRatio - 0.15).toFixed(2)));
-          this.renderer.setPixelRatio(this.activePixelRatio);
-        } else if (avgDt < 0.0175 && this.activePixelRatio < this.targetPixelRatio) {
-          this.activePixelRatio = Math.min(
-            this.targetPixelRatio,
-            Number((this.activePixelRatio + 0.1).toFixed(2))
-          );
-          this.renderer.setPixelRatio(this.activePixelRatio);
-        }
-      }
     }
 
     this.scheduleNextTick();
@@ -1323,6 +1370,7 @@ export class RunnerGameEngine {
       8,
       dt
     );
+    this.speedLines.visible = this.speedLineMat.opacity > 0.025;
     this.speedLineMat.color.setHex(isBoosting ? 0x67e8f9 : 0xffffff);
 
     if (!isMoving && !this.speedLinesDirty) return;
@@ -1333,6 +1381,7 @@ export class RunnerGameEngine {
     const sx = isBoosting ? 1.6 : 1;
     const sl = isBoosting ? 2.2 : 1;
 
+    _dummy.rotation.set(0, 0, 0);
     for (let i = 0; i < this.speedLineData.length; i++) {
       const s = this.speedLineData[i];
       if (isMoving) {
@@ -1387,10 +1436,20 @@ export class RunnerGameEngine {
         }
       }
 
-      const rampTarget =
-        this.mode === 'endless'
-          ? Math.min(this.maxSpeed, this.baseSpeed + this.elapsed * 0.22)
-          : Math.min(this.maxSpeed, this.baseSpeed + (this.elapsed / 45) * (this.maxSpeed - this.baseSpeed));
+      let rampTarget: number;
+      if (this.mode === 'endless') {
+        rampTarget = Math.min(this.maxSpeed, this.baseSpeed + this.elapsed * 0.34);
+      } else if (this.mode === 'impossible') {
+        rampTarget = Math.min(this.maxSpeed, this.baseSpeed + this.elapsed * 0.38);
+      } else if (this.mode === 'time_attack') {
+        const progress = Math.min(1, this.elapsed / 60);
+        rampTarget = this.baseSpeed + progress * (this.maxSpeed - this.baseSpeed);
+      } else if (this.targetDistance > 0) {
+        const progress = Math.min(1, this.distance / this.targetDistance);
+        rampTarget = this.baseSpeed + progress * (this.maxSpeed - this.baseSpeed);
+      } else {
+        rampTarget = Math.min(this.maxSpeed, this.baseSpeed + this.elapsed * 0.3);
+      }
 
       const boostExtra = this.boostTimer > 0 ? 15 : 0;
       this.speed = THREE.MathUtils.damp(this.speed, rampTarget + boostExtra, 5.2, dt);
@@ -1413,7 +1472,8 @@ export class RunnerGameEngine {
         );
       }
     }
-    if (this.invulnTimer > 0) this.invulnTimer -= dt;
+    if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    if (this.startInvulnTimer > 0) this.startInvulnTimer = Math.max(0, this.startInvulnTimer - dt);
     if (this.magnetTimer > 0) this.magnetTimer -= dt;
     if (this.warningFlashTimer > 0) this.warningFlashTimer -= dt;
     if (this.calloutTimer > 0) this.calloutTimer -= dt;
@@ -1545,8 +1605,12 @@ export class RunnerGameEngine {
       rig.bodyPivot.rotation.x = THREE.MathUtils.damp(rig.bodyPivot.rotation.x, 1.25, 16, dt);
       rig.bodyPivot.position.y = THREE.MathUtils.damp(rig.bodyPivot.position.y, 0.36, 16, dt);
       rig.bodyPivot.scale.set(1.08, 0.78, 1.08);
-      rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, 0, 12, dt);
-      rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 0, 12, dt);
+      rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, 0.65, 14, dt);
+      rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, -0.45, 14, dt);
+      rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, 0.16, 12, dt);
+      rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, -0.16, 12, dt);
+      rig.leftLeg.rotation.x = THREE.MathUtils.damp(rig.leftLeg.rotation.x, 0.25, 14, dt);
+      rig.rightLeg.rotation.x = THREE.MathUtils.damp(rig.rightLeg.rotation.x, -0.15, 14, dt);
     } else if (!this.isGrounded) {
       rig.bodyPivot.rotation.x = THREE.MathUtils.damp(rig.bodyPivot.rotation.x, -0.22, 10, dt);
       rig.bodyPivot.position.y = THREE.MathUtils.damp(rig.bodyPivot.position.y, 0, 14, dt);
@@ -1603,9 +1667,15 @@ export class RunnerGameEngine {
     }
 
     // Power-up visuals
-    rig.shieldMesh.visible = this.shieldActive;
-    if (this.shieldActive) {
-      rig.shieldMesh.scale.setScalar(1 + Math.sin(this.clockTime * 8) * 0.045);
+    const showAuraShield = this.startInvulnTimer > 0 || this.boostTimer > 0;
+    const shieldTimer = this.boostTimer > 0 ? this.boostTimer : this.startInvulnTimer;
+    const shieldPulse =
+      showAuraShield && shieldTimer < 0.7
+        ? Math.floor(shieldTimer * 14) % 2 === 0
+        : true;
+    rig.shieldMesh.visible = this.shieldActive || (showAuraShield && shieldPulse);
+    if (rig.shieldMesh.visible) {
+      rig.shieldMesh.scale.setScalar(1 + Math.sin(this.clockTime * (showAuraShield ? 12 : 8)) * 0.045);
     }
     rig.magnetAura.visible = this.magnetTimer > 0;
     if (this.magnetTimer > 0) {
@@ -1616,8 +1686,11 @@ export class RunnerGameEngine {
     this.playerShadow.position.set(this.playerX, 0.035, 0);
     this.playerShadow.scale.setScalar(Math.max(0.45, 1 - this.playerY * 0.14));
 
-    // Invulnerability blink
-    rig.root.visible = this.invulnTimer > 0 ? Math.floor(this.invulnTimer * 18) % 2 === 0 : true;
+    // Invulnerability blink (only after taking damage, not during opening/boost shields)
+    rig.root.visible =
+      this.invulnTimer > 0 && this.startInvulnTimer <= 0 && this.boostTimer <= 0
+        ? Math.floor(this.invulnTimer * 18) % 2 === 0
+        : true;
 
     // Move obstacles & test collisions
     if (!this.showcaseMode) {
@@ -1668,7 +1741,7 @@ export class RunnerGameEngine {
           o.mesh.rotation.x += dt * 0.6;
         }
       } else if (o.kind === 'laser_gate' && o.animPart) {
-        o.animPart.scale.y = 0.86 + Math.sin(this.clockTime * 22 + o.phase) * 0.14;
+        o.animPart.position.y = 0.06 + Math.sin(this.clockTime * 16 + o.phase) * 0.05;
       }
 
       if (!isMenuAttract) {
@@ -1685,20 +1758,27 @@ export class RunnerGameEngine {
           if (withinZ && withinX && this.playerY < 0.55 && !o.triggered) {
             o.triggered = true;
             this.boostTimer = 2.6;
-            this.invulnTimer = Math.max(this.invulnTimer, 0.45);
+            this.invulnTimer = Math.max(this.invulnTimer, this.boostTimer);
             this.score += 240;
             this.combo = Math.min(15, this.combo + 1);
             this.comboTimer = 5.0;
             this.maxCombo = Math.max(this.maxCombo, this.combo);
             this.shakeTimer = 0.22;
             this.shakeIntensity = 0.26;
-            this.triggerCallout('TURBO BOOST!', '#22D3EE');
+            this.triggerCallout('TURBO · INVINCIBLE!', '#22D3EE');
             gameAudio.playBoost();
             this.spawnBurst(this.playerX, 0.35, 0, 0x22d3ee, 16, 8.2);
             this.spawnShockwave(this.playerX, 0.12, 0, 0x22d3ee, 4.4);
           }
         } else if (o.kind === 'falling_gap') {
-          if (withinZ && withinX && this.playerY < 0.12 && o.triggered && this.invulnTimer <= 0) {
+          if (
+            withinZ &&
+            withinX &&
+            this.playerY < 0.12 &&
+            o.triggered &&
+            this.invulnTimer <= 0 &&
+            this.boostTimer <= 0
+          ) {
             if (this.shieldActive) {
               this.consumeShield();
               this.performJump();
@@ -1712,15 +1792,17 @@ export class RunnerGameEngine {
               return;
             }
           }
-        } else if (withinZ && withinX && this.invulnTimer <= 0) {
+        } else if (withinZ && withinX && this.invulnTimer <= 0 && this.boostTimer <= 0) {
           const hitY = pBottom < o.height - 0.12 && pTop > o.bottomY + 0.08;
           if (hitY) {
             if (this.shieldActive) {
               this.consumeShield();
               o.z = 12;
+              o.mesh.position.z = 12;
             } else if (this.lives > 1) {
               this.consumeLife();
               o.z = 12;
+              o.mesh.position.z = 12;
             } else {
               this.lives = 0;
               this.emitHud();
@@ -1873,6 +1955,18 @@ export class RunnerGameEngine {
             gameAudio.playGem();
             this.spawnBurst(c.x, c.y, c.z, 0xe879f9, 10, 5.5);
             this.spawnShockwave(c.x, 0.1, c.z, 0xe879f9, 2.4);
+          } else if (c.kind === 'heart') {
+            if (this.lives < 5) {
+              this.lives += 1;
+              this.maxLives = Math.max(this.maxLives, this.lives);
+            }
+            this.score += 180 * this.combo;
+            this.triggerCallout('+1 HEART!', '#FB7185');
+            gameAudio.playCoinFever();
+            this.spawnBurst(c.x, c.y, c.z, 0xfb7185, 12, 6.2);
+            this.spawnBurst(c.x, c.y, c.z, 0xfacc15, 6, 4.8);
+            this.spawnShockwave(this.playerX, 0.14, 0, 0xfb7185, 3.2);
+            this.emitHud();
           } else if (c.kind === 'shield') {
             this.shieldActive = true;
             this.triggerCallout('SHIELD READY!', '#22D3EE');
@@ -1931,6 +2025,9 @@ export class RunnerGameEngine {
     this.deathTimer = 0;
     this.deathStyle = style;
     this.deathReason = reason;
+    this.invulnTimer = 0;
+    this.startInvulnTimer = 0;
+    this.characterRig.root.visible = true;
     this.shakeTimer = 0.42;
     this.shakeIntensity = 0.72;
     gameAudio.stopMusic();
@@ -2010,6 +2107,9 @@ export class RunnerGameEngine {
     gameAudio.playVictory();
     this.screen = 'victory';
     this.isDying = false;
+    this.invulnTimer = 0;
+    this.startInvulnTimer = 0;
+    this.characterRig.root.visible = true;
     this.score += 1000 + this.coins * 15;
 
     let bonusCoins = 0;
@@ -2065,23 +2165,40 @@ export class RunnerGameEngine {
   }
 
   private updateParticles(dt: number): void {
+    let anyActive = false;
+    let changed = this.particleDirty;
     for (let i = 0; i < this.particlePool.length; i++) {
       const p = this.particlePool[i];
       if (!p.active) continue;
       p.life += dt;
+      changed = true;
       if (p.life >= p.maxLife) {
         p.active = false;
-        p.mesh.visible = false;
+        _dummy.position.set(0, -100, 0);
+        _dummy.scale.set(0, 0, 0);
+        _dummy.updateMatrix();
+        this.particleInst.setMatrixAt(i, _dummy.matrix);
         continue;
       }
+      anyActive = true;
       p.vy -= 18 * dt;
-      p.mesh.position.x += p.vx * dt;
-      p.mesh.position.y += p.vy * dt;
-      p.mesh.position.z += p.vz * dt;
-      p.mesh.rotation.x += p.rotSpeed * dt;
-      p.mesh.rotation.y += p.rotSpeed * 0.7 * dt;
-      p.mesh.scale.setScalar(Math.max(0.01, 1 - p.life / p.maxLife));
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.rx += p.rotSpeed * dt;
+      p.ry += p.rotSpeed * 0.7 * dt;
+      const sc = Math.max(0.01, 1 - p.life / p.maxLife);
+      _dummy.position.set(p.x, p.y, p.z);
+      _dummy.rotation.set(p.rx, p.ry, 0);
+      _dummy.scale.setScalar(sc);
+      _dummy.updateMatrix();
+      this.particleInst.setMatrixAt(i, _dummy.matrix);
     }
+    this.particleDirty = false;
+    if (changed) {
+      this.particleInst.instanceMatrix.needsUpdate = true;
+    }
+    this.particleInst.visible = anyActive;
   }
 
   private updateShockwaves(dt: number): void {
@@ -2101,15 +2218,26 @@ export class RunnerGameEngine {
   }
 
   private updateBiomeBlend(dt: number): void {
+    if (!this.biomeBlendActive) return;
     const pal = BIOME_PALETTES[this.currentBiome];
     const k = Math.min(1, dt * 1.8);
-    (this.scene.background as THREE.Color).lerp(_targetColor.setHex(pal.skyTop), k);
+    const bg = this.scene.background as THREE.Color;
+    bg.lerp(_targetColor.setHex(pal.skyTop), k);
     this.skyMat.uniforms.uTopColor.value.lerp(_targetColor.setHex(pal.skyTop), k);
     this.skyMat.uniforms.uHorizonColor.value.lerp(_targetColor.setHex(pal.fog), k);
     this.fog.color.lerp(_targetColor.setHex(pal.fog), k);
     this.keyLight.color.lerp(_targetColor.setHex(pal.keyLight), k);
     this.hemiLight.color.lerp(_targetColor.setHex(pal.hemiSky), k);
     this.hemiLight.groundColor.lerp(_targetColor.setHex(pal.hemiGround), k);
+
+    const target = _targetColor.setHex(pal.skyTop);
+    if (
+      Math.abs(bg.r - target.r) < 0.002 &&
+      Math.abs(bg.g - target.g) < 0.002 &&
+      Math.abs(bg.b - target.b) < 0.002
+    ) {
+      this.biomeBlendActive = false;
+    }
   }
 
   private updateCamera(dt: number): void {
@@ -2159,7 +2287,7 @@ export class RunnerGameEngine {
     }
 
     if (this.shakeTimer > 0) {
-      this.shakeTimer -= dt;
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       const amt = this.shakeIntensity * (this.shakeTimer / 0.42);
       targetX += (Math.random() - 0.5) * amt;
       targetY += (Math.random() - 0.5) * amt;
@@ -2205,6 +2333,7 @@ export class RunnerGameEngine {
       lives: this.lives,
       maxLives: this.maxLives,
       shieldActive: this.shieldActive,
+      startInvulnTimeLeft: Number(this.startInvulnTimer.toFixed(1)),
       boostTimeLeft: Number(this.boostTimer.toFixed(1)),
       magnetTimeLeft: Math.max(0, Math.ceil(this.magnetTimer)),
       coinStreak: this.coinStreak,
@@ -2226,14 +2355,16 @@ export class RunnerGameEngine {
     cancelAnimationFrame(this.frameId);
     window.clearTimeout(this.frameId);
     window.removeEventListener('resize', this.handleResize);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
     gameAudio.stopMusic();
 
     this.clearWorldEntities();
     this.characterRig.dispose();
     this.assets.dispose();
     this.particleGeo.dispose();
-    this.particleMatCache.forEach((m) => m.dispose());
+    this.particleMat.dispose();
     this.shockwaveGeo.dispose();
     this.shockwaves.forEach((s) => s.mat.dispose());
     this.speedLines.geometry.dispose();

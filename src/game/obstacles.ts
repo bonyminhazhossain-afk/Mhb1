@@ -36,7 +36,7 @@ export interface ObstacleEntity {
 
 export interface CollectibleEntity {
   id: number;
-  kind: 'coin' | 'ruby_coin' | 'mega_coin' | 'gem' | 'shield' | 'magnet';
+  kind: 'coin' | 'ruby_coin' | 'mega_coin' | 'gem' | 'shield' | 'magnet' | 'heart';
   mesh: THREE.Object3D;
   haloPart?: THREE.Object3D;
   lane: number;
@@ -62,6 +62,7 @@ export interface SharedAssets {
   megaCoinFaceMat: THREE.MeshStandardMaterial;
   megaHaloMat: THREE.MeshBasicMaterial;
   gemMat: THREE.MeshStandardMaterial;
+  heartMat: THREE.MeshStandardMaterial;
   shieldMat: THREE.MeshStandardMaterial;
   magnetRedMat: THREE.MeshStandardMaterial;
   magnetSilverMat: THREE.MeshStandardMaterial;
@@ -204,6 +205,13 @@ export function createSharedAssets(
     roughness: 0.12,
     metalness: 0.55,
   });
+  const heartMat = new THREE.MeshStandardMaterial({
+    color: '#FB7185',
+    emissive: '#E11D48',
+    emissiveIntensity: 0.52,
+    roughness: 0.14,
+    metalness: 0.62,
+  });
   const shieldMat = new THREE.MeshStandardMaterial({
     color: '#22D3EE',
     emissive: '#06B6D4',
@@ -267,6 +275,7 @@ export function createSharedAssets(
     megaCoinFaceMat,
     megaHaloMat,
     gemMat,
+    heartMat,
     shieldMat,
     magnetRedMat,
     magnetSilverMat,
@@ -332,6 +341,7 @@ export function createSharedAssets(
     megaCoinFaceMat,
     megaHaloMat,
     gemMat,
+    heartMat,
     shieldMat,
     magnetRedMat,
     magnetSilverMat,
@@ -717,6 +727,22 @@ const coinRimGeo = new THREE.TorusGeometry(0.41, 0.068, 10, 24);
 const coinHaloGeo = new THREE.TorusGeometry(0.62, 0.032, 6, 28);
 const gemGeo = new THREE.OctahedronGeometry(0.46, 0);
 const gemHaloGeo = new THREE.TorusGeometry(0.64, 0.028, 6, 24);
+const heartShape = new THREE.Shape();
+heartShape.moveTo(0, -0.34);
+heartShape.bezierCurveTo(0.46, -0.04, 0.5, 0.34, 0.24, 0.42);
+heartShape.bezierCurveTo(0.1, 0.46, 0.02, 0.36, 0, 0.26);
+heartShape.bezierCurveTo(-0.02, 0.36, -0.1, 0.46, -0.24, 0.42);
+heartShape.bezierCurveTo(-0.5, 0.34, -0.46, -0.04, 0, -0.34);
+const heartCoinGeo = new THREE.ExtrudeGeometry(heartShape, {
+  depth: 0.16,
+  bevelEnabled: true,
+  bevelSegments: 3,
+  steps: 1,
+  bevelSize: 0.045,
+  bevelThickness: 0.045,
+  curveSegments: 16,
+});
+heartCoinGeo.center();
 const shieldOrbGeo = new THREE.SphereGeometry(0.48, 16, 14);
 const shieldRingGeo = new THREE.TorusGeometry(0.62, 0.06, 8, 22);
 const magnetArcGeo = new THREE.TorusGeometry(0.32, 0.11, 8, 16, Math.PI);
@@ -762,6 +788,15 @@ export function createCollectible(
     const halo = new THREE.Mesh(gemHaloGeo, assets.coinMat);
     halo.rotation.x = Math.PI / 2.6;
     g.add(crystal, halo);
+    haloPart = halo;
+    mesh = g;
+  } else if (kind === 'heart') {
+    const g = new THREE.Group();
+    const heart = new THREE.Mesh(heartCoinGeo, assets.heartMat);
+    const halo = new THREE.Mesh(gemHaloGeo, assets.coinMat);
+    halo.rotation.x = Math.PI / 2.6;
+    g.add(heart, halo);
+    g.scale.setScalar(1.08);
     haloPart = halo;
     mesh = g;
   } else if (kind === 'shield') {

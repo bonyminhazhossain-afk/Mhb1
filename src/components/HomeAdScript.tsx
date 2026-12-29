@@ -11,9 +11,13 @@ export function HomeAdScript() {
     script.setAttribute('data-cfasync', 'false');
     script.src = SCRIPT_SRC;
     script.async = true;
+    script.onerror = () => {
+      script.remove();
+    };
     document.body.appendChild(script);
 
     return () => {
+      script.onerror = null;
       script.remove();
     };
   }, []);

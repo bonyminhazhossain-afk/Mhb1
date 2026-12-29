@@ -15,15 +15,19 @@ export default defineConfig(() => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
+          lang: 'en',
+          dir: 'ltr',
           name: "DON'T STOP! – IMPOSSIBLE CHALLENGE",
           short_name: "Don't Stop!",
           description: 'Fast-paced 3D arcade obstacle runner with 5 game modes, spinning hammers, lasers, rolling boulders, unlockable skins, daily missions, and a global leaderboard.',
-          theme_color: '#182235',
-          background_color: '#182235',
+          theme_color: '#38BDF8',
+          background_color: '#38BDF8',
           display: 'fullscreen',
+          display_override: ['fullscreen', 'standalone'],
           orientation: 'any',
           start_url: '/',
           scope: '/',
+          prefer_related_applications: false,
           categories: ['games', 'action', 'arcade'],
           icons: [
             {
