@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { GameHud } from './components/GameHud';
 import { GameModals } from './components/Modals';
-import { HomeAdScript } from './components/HomeAdScript';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { gameAudio } from './game/audio';
@@ -76,7 +75,7 @@ const INITIAL_HUD: LiveHudState = {
   coinMultiplier: 1,
   challengeTitle: 'Endless Survival',
   challengeSubtitle: 'New challenge every 30 seconds!',
-  challengeColor: '#FF5A36',
+  challengeColor: '#2DD4BF',
   challengeCountdown: 30,
   floatingCallout: '',
   floatingCalloutColor: '#FACC15',
@@ -375,10 +374,10 @@ export default function App() {
   const handleShareScore = async () => {
     if (!summary) return;
     const modeLabel = GAME_MODES.find((m) => m.id === summary.mode)?.title ?? summary.mode;
-    const text = `I just scored ${summary.score.toLocaleString()} pts (${summary.distance}m) in DON'T STOP! – IMPOSSIBLE CHALLENGE (${modeLabel})! Can you beat me?`;
+    const text = `I just scored ${summary.score.toLocaleString()} pts (${summary.distance}m) in Skyline Sprint (${modeLabel})! Can you beat me?`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: "DON'T STOP!", text });
+        await navigator.share({ title: 'Skyline Sprint', text });
       } else if (navigator.clipboard) {
         await navigator.clipboard.writeText(text);
         showToast('Score copied! Paste it to challenge friends.');
@@ -429,7 +428,7 @@ export default function App() {
 
   return (
     <div
-      className="relative w-full h-full overflow-hidden bg-gradient-to-b from-[#38BDF8] to-[#93C5FD]"
+      className="relative w-full h-full overflow-hidden bg-gradient-to-b from-[#312E81] via-[#BE185D] to-[#FB923C]"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -447,7 +446,7 @@ export default function App() {
             </p>
             <button
               onClick={() => window.location.reload()}
-              className="px-5 py-2.5 rounded-xl bg-orange-500 text-white font-bold text-sm cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-bold text-sm cursor-pointer"
             >
               Reload
             </button>
@@ -458,7 +457,6 @@ export default function App() {
       {/* MAIN MENU */}
       {screen === 'menu' && (
         <div className="fixed inset-0 z-10 flex flex-col justify-between p-4 sm:p-6 pointer-events-none">
-          <HomeAdScript />
           {/* Top Bar */}
           <div className="flex items-center justify-between gap-3 pointer-events-auto">
             <div className="flex items-center gap-3 bg-slate-950/70 border border-white/15 rounded-xl px-3.5 py-2">
@@ -500,17 +498,17 @@ export default function App() {
             <div className="flex flex-col items-center text-center gap-5 my-auto pointer-events-auto">
               <div>
                 <h1 className="font-display text-5xl sm:text-7xl font-extrabold tracking-tight text-white arcade-text-shadow leading-[0.95]">
-                  DON&apos;T STOP!
+                  SKYLINE SPRINT
                 </h1>
-                <div className="font-display text-lg sm:text-2xl font-extrabold text-amber-300 arcade-text-shadow mt-2">
-                  IMPOSSIBLE CHALLENGE
+                <div className="font-display text-lg sm:text-2xl font-extrabold text-teal-300 arcade-text-shadow mt-2 tracking-wide">
+                  SOLAR RUNNER
                 </div>
               </div>
 
               <div className="flex flex-col items-center gap-2.5">
                 <button
                   onClick={() => startGame(selectedMode, selectedLevelId)}
-                  className="px-10 py-4 rounded-2xl bg-gradient-to-b from-orange-400 to-orange-600 hover:from-orange-300 hover:to-orange-500 text-white font-display text-2xl sm:text-3xl font-extrabold flex items-center gap-3 arcade-btn-shadow cursor-pointer transition-colors"
+                  className="px-10 py-4 rounded-2xl bg-gradient-to-b from-amber-300 via-amber-400 to-teal-400 hover:from-amber-200 hover:to-teal-300 text-slate-950 font-display text-2xl sm:text-3xl font-extrabold flex items-center gap-3 arcade-btn-shadow cursor-pointer transition-colors"
                 >
                   <Play className="w-7 h-7 fill-current" />
                   PLAY NOW
@@ -588,16 +586,16 @@ export default function App() {
 
       {/* PAUSE MENU */}
       {screen === 'paused' && (
-        <div className="fixed inset-0 z-30 bg-slate-950/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[#131D31] border border-white/15 rounded-2xl p-6 text-center space-y-4">
+        <div className="fixed inset-0 z-30 bg-[#1E1B4B]/55 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[#1E1B4B] border border-white/15 rounded-2xl p-6 text-center space-y-4">
             <h2 className="font-display text-3xl font-extrabold text-white">Paused</h2>
-            <p className="text-xs text-slate-300 tabular-nums">
+            <p className="text-xs text-indigo-200 tabular-nums">
               {hud.score.toLocaleString()} pts · {hud.distance}m · {hud.coins} coins
             </p>
             <div className="flex flex-col gap-2.5">
               <button
                 onClick={handleResume}
-                className="w-full py-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-display text-lg font-extrabold cursor-pointer"
+                className="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg font-extrabold cursor-pointer"
               >
                 Resume
               </button>
@@ -629,8 +627,8 @@ export default function App() {
 
       {/* GAME OVER / VICTORY SCREEN */}
       {(screen === 'gameover' || screen === 'victory') && summary && (
-        <div className="fixed inset-0 z-30 bg-slate-950/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#131D31] border border-white/15 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-30 bg-[#1E1B4B]/55 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#1E1B4B] border border-white/15 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
             <div>
               <div
                 className={`text-xs font-extrabold ${
@@ -696,7 +694,7 @@ export default function App() {
               ) : (
                 <button
                   onClick={() => startGame(summary.mode, summary.levelId)}
-                  className="w-full py-3.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-display text-xl font-extrabold flex items-center justify-center gap-2 arcade-btn-shadow cursor-pointer"
+                  className="w-full py-3.5 rounded-xl bg-gradient-to-b from-amber-300 to-teal-400 hover:from-amber-200 hover:to-teal-300 text-slate-950 font-display text-xl font-extrabold flex items-center justify-center gap-2 arcade-btn-shadow cursor-pointer"
                 >
                   <RotateCcw className="w-5 h-5" />
                   Replay Now

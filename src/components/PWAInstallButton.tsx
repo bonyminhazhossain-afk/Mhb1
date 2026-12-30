@@ -41,7 +41,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
           onClick={() => setShowGuide(false)}
         >
           <div
-            className="w-full max-w-sm bg-[#131D31] border border-white/15 rounded-2xl p-5 shadow-2xl space-y-4"
+            className="w-full max-w-sm bg-[#1E1B4B] border border-white/15 rounded-2xl p-5 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
@@ -79,7 +79,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
 
             <button
               onClick={() => setShowGuide(false)}
-              className="w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-bold text-xs cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-bold text-xs cursor-pointer"
             >
               Got it
             </button>

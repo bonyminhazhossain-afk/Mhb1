@@ -335,7 +335,7 @@ export function GameHud({
                 onLeft();
               }}
               aria-label="Move left"
-              className="w-16 h-16 rounded-2xl bg-slate-950/65 active:bg-orange-500/90 border border-white/25 flex items-center justify-center text-white"
+              className="w-16 h-16 rounded-2xl bg-[#1E1B4B]/70 active:bg-teal-400/90 border border-white/25 flex items-center justify-center text-white"
             >
               <ChevronLeft className="w-8 h-8" />
             </button>
@@ -345,7 +345,7 @@ export function GameHud({
                 onRight();
               }}
               aria-label="Move right"
-              className="w-16 h-16 rounded-2xl bg-slate-950/65 active:bg-orange-500/90 border border-white/25 flex items-center justify-center text-white"
+              className="w-16 h-16 rounded-2xl bg-[#1E1B4B]/70 active:bg-teal-400/90 border border-white/25 flex items-center justify-center text-white"
             >
               <ChevronRight className="w-8 h-8" />
             </button>
@@ -368,7 +368,7 @@ export function GameHud({
                 onJump();
               }}
               aria-label="Jump"
-              className="w-16 h-16 rounded-2xl bg-orange-500/85 active:bg-orange-400 border border-white/40 flex items-center justify-center text-white"
+              className="w-16 h-16 rounded-2xl bg-amber-400/90 active:bg-amber-300 border border-white/40 flex items-center justify-center text-slate-950"
             >
               <ChevronUp className="w-9 h-9" />
             </button>

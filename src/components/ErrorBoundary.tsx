@@ -29,7 +29,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <p className="text-sm text-slate-300 break-words">{this.state.message}</p>
             <button
               onClick={() => window.location.reload()}
-              className="px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-bold text-sm transition-colors cursor-pointer"
+              className="px-6 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-bold text-sm transition-colors cursor-pointer"
             >
               Reload Game
             </button>

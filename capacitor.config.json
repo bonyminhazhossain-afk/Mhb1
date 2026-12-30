@@ -1,13 +1,13 @@
 {
-  "appId": "com.dontstop.impossible",
-  "appName": "DON'T STOP!",
+  "appId": "com.skylinesprint.game",
+  "appName": "Skyline Sprint",
   "webDir": "dist",
-  "backgroundColor": "#38BDF8",
+  "backgroundColor": "#312E81",
   "server": {
     "androidScheme": "https"
   },
   "android": {
     "allowMixedContent": false,
-    "backgroundColor": "#38BDF8"
+    "backgroundColor": "#312E81"
   }
 }

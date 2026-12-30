@@ -332,8 +332,8 @@ export class RunnerGameEngine {
       uniforms: {
         uTopColor: { value: new THREE.Color(skyPalette.skyTop) },
         uHorizonColor: { value: new THREE.Color(skyPalette.fog) },
-        uSunColor: { value: new THREE.Color(0xfff3c4) },
-        uSunDir: { value: new THREE.Vector3(0.32, 0.36, -0.88).normalize() },
+        uSunColor: { value: new THREE.Color(0xfbbf24) },
+        uSunDir: { value: new THREE.Vector3(0.24, 0.24, -0.94).normalize() },
       },
     });
     const skyGeo = new THREE.SphereGeometry(210, 24, 14);
@@ -378,7 +378,7 @@ export class RunnerGameEngine {
     }
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x93c5fd, 0.95);
+    this.rimLight = new THREE.DirectionalLight(0xfda4af, 1.05);
     this.rimLight.position.set(-10, 10, -24);
     this.scene.add(this.rimLight);
 

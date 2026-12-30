@@ -57,7 +57,7 @@ function ModalShell({ title, subtitle, onClose, children, compactRight }: ModalW
       }`}
     >
       <div
-        className={`pointer-events-auto bg-[#131D31]/95 border border-white/15 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden ${
+        className={`pointer-events-auto bg-[#1E1B4B]/95 border border-white/15 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden ${
           compactRight ? 'w-full max-w-md' : 'w-full max-w-3xl'
         }`}
       >
@@ -301,7 +301,7 @@ export function GameModals({
                       }}
                       className={`px-3 py-1.5 rounded-lg font-extrabold text-xs flex items-center gap-1 tabular-nums ${
                         canAfford
-                          ? 'bg-orange-500 hover:bg-orange-400 text-white cursor-pointer'
+                          ? 'bg-teal-400 hover:bg-teal-300 text-slate-950 cursor-pointer'
                           : 'bg-slate-800 text-slate-400 cursor-not-allowed'
                       }`}
                     >
@@ -378,7 +378,7 @@ export function GameModals({
           <div className="flex flex-col gap-2 pt-1">
             <button
               onClick={() => onStartMode(selectedMode, selectedLevelId)}
-              className="w-full py-3 rounded-xl bg-gradient-to-b from-orange-400 to-orange-600 hover:from-orange-300 hover:to-orange-500 text-white font-display text-lg font-extrabold flex items-center justify-center gap-2 arcade-btn-shadow cursor-pointer"
+              className="w-full py-3 rounded-xl bg-gradient-to-b from-amber-300 to-teal-400 hover:from-amber-200 hover:to-teal-300 text-slate-950 font-display text-lg font-extrabold flex items-center justify-center gap-2 arcade-btn-shadow cursor-pointer"
             >
               <Play className="w-5 h-5 fill-current" />
               Play as {hero.name}
@@ -608,7 +608,7 @@ function LeaderboardModal({
               onClick={() => setTab(t.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 tab === t.id
-                  ? 'bg-orange-500 text-white'
+                  ? 'bg-teal-400 text-slate-950'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -669,7 +669,7 @@ function LeaderboardModal({
                         : i === 1
                           ? 'text-slate-200'
                           : i === 2
-                            ? 'text-orange-400'
+                            ? 'text-teal-300'
                             : 'text-slate-400'
                     }`}
                   >
@@ -751,7 +751,7 @@ function SettingsModal({
               step={0.05}
               value={progress.settings.musicVolume}
               onChange={(e) => onUpdateSettings({ musicVolume: Number(e.target.value) })}
-              className="w-full accent-orange-500"
+              className="w-full accent-teal-400"
             />
           </div>
           <div className="bg-slate-900/80 border border-white/10 rounded-xl p-4">
@@ -782,7 +782,7 @@ function SettingsModal({
                   onClick={() => onUpdateSettings({ touchControls: opt })}
                   className={`flex-1 py-1.5 rounded-md text-xs font-bold capitalize cursor-pointer ${
                     progress.settings.touchControls === opt
-                      ? 'bg-orange-500 text-white'
+                      ? 'bg-teal-400 text-slate-950'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
